@@ -3,6 +3,7 @@ package de.filamenttracker
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
@@ -68,6 +69,17 @@ class MainActivityTest {
         compose.waitUntil(5_000) { app.scheduleSettings.intervalMinutes.value == 60 }
         assertEquals(60, ScheduleSettings(app).intervalMinutes.value)
         compose.onNodeWithText("Stündlich", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun `theme choice overrides the system setting and persists`() {
+        val app = compose.activity.application as TrackerApplication
+        compose.onNodeWithContentDescription("Einstellungen öffnen").performClick()
+        compose.onNodeWithText("System").assertIsSelected()
+        compose.onNodeWithText("Dunkel").performScrollTo().performClick()
+        compose.waitUntil(5_000) { app.themeSettings.mode.value == ThemeMode.DARK }
+        assertEquals(ThemeMode.DARK, ThemeSettings(app).mode.value)
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Dunkel").assertIsSelected()
     }
 
     @Test

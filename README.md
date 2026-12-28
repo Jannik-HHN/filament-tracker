@@ -31,7 +31,8 @@ Android 8.0 oder neuer; kein Konto, kein Server und keine Firebase-Konfiguration
 - Manuelle Prüfung, sichtbare Abruffehler und Hinweis auf fehlende Benachrichtigungsrechte.
 - Gespeicherter Schalter **Nur WLAN** in den Einstellungen: gilt für Hintergrundprüfungen,
   manuelle Prüfungen, das Laden der Filamentauswahl und der Farbmuster.
-- Helles und dunkles Design mit eigenen, kontrastreichen Farben (folgt der Systemeinstellung).
+- Helles und dunkles Design mit eigenen, kontrastreichen Farben. In den Einstellungen unter
+  **Design** wählbar: System (Standard, folgt der Android-Einstellung), Hell oder Dunkel.
 
 ## Datenverbrauch und WLAN
 

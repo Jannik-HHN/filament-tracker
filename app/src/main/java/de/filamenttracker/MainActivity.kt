@@ -7,7 +7,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.graphics.Color as AndroidColor
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -109,8 +111,26 @@ import de.filamenttracker.data.Watch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        setContent { TrackerTheme { TrackerScreen() } }
+        val app = application as TrackerApplication
+        setContent {
+            val mode by app.themeSettings.mode.collectAsStateWithLifecycle()
+            val dark = mode.isDark()
+            // System bar icons must follow the app theme, not only the system setting.
+            DisposableEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { dark },
+                )
+                onDispose {}
+            }
+            TrackerTheme(dark) { TrackerScreen() }
+        }
+    }
+
+    private companion object {
+        // Same scrims as androidx.activity's defaults for three-button navigation.
+        val LIGHT_SCRIM = AndroidColor.argb(0xe6, 0xFF, 0xFF, 0xFF)
+        val DARK_SCRIM = AndroidColor.argb(0x80, 0x1b, 0x1b, 0x1b)
     }
 }
 
@@ -127,6 +147,7 @@ private fun TrackerScreen() {
     val savingNetwork by model.savingNetwork.collectAsStateWithLifecycle()
     val intervalMinutes by model.intervalMinutes.collectAsStateWithLifecycle()
     val savingInterval by model.savingInterval.collectAsStateWithLifecycle()
+    val themeMode by application.themeSettings.mode.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Watch?>(null) }
     var queued by remember { mutableStateOf(false) }
@@ -198,8 +219,9 @@ private fun TrackerScreen() {
             // Always present: LazyColumn anchors on the first visible key, so inserting it later would hide it.
             item(key = "overview") { if (watches.isNotEmpty()) Overview(watches) }
             item(key = "settings") {
-                SettingsCard(intervalMinutes, wifiOnly, savingInterval, savingNetwork,
-                    onInterval = model::setIntervalMinutes, onWifiOnly = model::setWifiOnly)
+                SettingsCard(intervalMinutes, wifiOnly, savingInterval, savingNetwork, themeMode,
+                    onInterval = model::setIntervalMinutes, onWifiOnly = model::setWifiOnly,
+                    onThemeMode = application.themeSettings::setMode)
             }
             item(key = "notifications") { NotificationNotice(onGranted = { model.refresh() }) }
             if (watches.isEmpty()) item(key = "empty") { EmptyState(onAdd = { adding = true }) }
@@ -266,8 +288,8 @@ private fun StatTile(value: String, label: String, color: Color, modifier: Modif
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsCard(
-    intervalMinutes: Int, wifiOnly: Boolean, savingInterval: Boolean, savingNetwork: Boolean,
-    onInterval: (Int) -> Unit, onWifiOnly: (Boolean) -> Unit,
+    intervalMinutes: Int, wifiOnly: Boolean, savingInterval: Boolean, savingNetwork: Boolean, themeMode: ThemeMode,
+    onInterval: (Int) -> Unit, onWifiOnly: (Boolean) -> Unit, onThemeMode: (ThemeMode) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     val rotation by animateFloatAsState(if (open) 180f else 0f, label = "settings-arrow")
@@ -314,6 +336,18 @@ private fun SettingsCard(
                     Spacer(Modifier.width(12.dp))
                     Switch(checked = wifiOnly, onCheckedChange = onWifiOnly, enabled = !savingNetwork,
                         modifier = Modifier.semantics { contentDescription = "Nur WLAN" })
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Design", style = MaterialTheme.typography.labelLarge)
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        ThemeMode.entries.forEachIndexed { index, mode ->
+                            SegmentedButton(
+                                selected = themeMode == mode, onClick = { onThemeMode(mode) },
+                                icon = {}, colors = segmentColors(),
+                                shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
+                            ) { Text(mode.label, maxLines = 1) }
+                        }
+                    }
                 }
                 Text("Android kann Prüfungen im Standby verzögern. Auswahl und Verlauf bleiben lokal auf diesem Gerät.",
                     style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)

@@ -54,6 +54,7 @@ class TrackerApplication : Application(), Configuration.Provider {
     private val networkPolicy by lazy { WifiNetworkPolicy(this, networkSettings) }
     val shop by lazy { ShopClient(networkPolicy::clientForRequest) }
     val swatches by lazy { SwatchLoader(shop) }
+    val themeSettings by lazy { ThemeSettings(this) }
     val engine by lazy { TrackingEngine(store, shop, StockNotifications(this), swatches::load) }
 
     override fun onCreate() {

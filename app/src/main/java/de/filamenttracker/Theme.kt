@@ -1,5 +1,6 @@
 package de.filamenttracker
 
+import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -11,6 +12,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 // Every role is set explicitly so no Material baseline purple leaks into containers, chips or switches.
 private val LightColors = lightColorScheme(
@@ -78,9 +81,34 @@ private val DarkTracker = TrackerColors(
 
 val LocalTrackerColors = staticCompositionLocalOf { LightTracker }
 
+enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Hell"), DARK("Dunkel") }
+
+class ThemeSettings(context: Context) {
+    private val preferences = context.getSharedPreferences("appearance-settings", Context.MODE_PRIVATE)
+    private val mutableMode = MutableStateFlow(
+        ThemeMode.entries.firstOrNull { it.name == preferences.getString(KEY, null) } ?: ThemeMode.SYSTEM
+    )
+    val mode = mutableMode.asStateFlow()
+
+    fun setMode(mode: ThemeMode) {
+        preferences.edit().putString(KEY, mode.name).apply()
+        mutableMode.value = mode
+    }
+
+    private companion object {
+        const val KEY = "theme"
+    }
+}
+
 @Composable
-fun TrackerTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun ThemeMode.isDark(): Boolean = when (this) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+}
+
+@Composable
+fun TrackerTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val base = Typography()
     val typography = base.copy(
         headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
