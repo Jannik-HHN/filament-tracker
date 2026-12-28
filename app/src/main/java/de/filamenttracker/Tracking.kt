@@ -123,7 +123,7 @@ class StockNotifications(private val context: Context) {
             Intent(Intent.ACTION_VIEW, Uri.parse(watch.shopUrl)),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_filament)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(R.string.notification_title, watch.product))
             .setContentText(context.getString(R.string.notification_body, watch.label))
             .setStyle(NotificationCompat.BigTextStyle()
