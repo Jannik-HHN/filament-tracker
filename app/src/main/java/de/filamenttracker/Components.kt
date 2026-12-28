@@ -1,6 +1,18 @@
 package de.filamenttracker
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import kotlin.math.abs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -118,10 +130,10 @@ fun StatusPill(state: StockState, modifier: Modifier = Modifier, text: String = 
 }
 
 @Composable
-fun HistoryChart(samples: List<Sample>, days: Int, intervalMinutes: Int) {
+fun HistoryChart(samples: List<Sample>, hours: Int, intervalMinutes: Int) {
     val maxGap = 2L * intervalMinutes * 60 * 1000
     val end = System.currentTimeMillis()
-    val start = end - days * 24L * 60 * 60 * 1000
+    val start = end - hours * 60L * 60 * 1000
     val visible = samples.filter { it.time in start..end }
     val scheme = MaterialTheme.colorScheme
     if (visible.isEmpty()) {
@@ -132,32 +144,78 @@ fun HistoryChart(samples: List<Sample>, days: Int, intervalMinutes: Int) {
         }
         return
     }
+    // Not keyed: the gesture coroutine below keeps writing to this exact state object.
+    var selected by remember { mutableStateOf<Sample?>(null) }
+    // The gesture handler outlives recompositions; read the latest window through state, not captured values.
+    val currentVisible by rememberUpdatedState(visible)
+    val currentRange by rememberUpdatedState(start to end)
+    val marker = selected?.takeIf { it.time in start..end }
     val max = (visible.mapNotNull { it.quantity }.maxOrNull() ?: 1).coerceAtLeast(1)
     val line = scheme.primary
     val soldOut = LocalTrackerColors.current.onSoldOut
     val failed = scheme.error
     val grid = scheme.outlineVariant
+    val guide = scheme.onSurfaceVariant
+    val ring = LocalTrackerColors.current.card
     val axis = MaterialTheme.typography.labelSmall
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth().height(120.dp)) {
-            Column(Modifier.fillMaxHeight().padding(end = 6.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                Text("$max", style = axis, color = scheme.onSurfaceVariant)
-                Text("0", style = axis, color = scheme.onSurfaceVariant)
-            }
-            Canvas(Modifier.weight(1f).fillMaxHeight().semantics {
-                contentDescription = "Mengenverlauf: ${visible.size} Messungen, " +
-                    "${visible.count { it.available == true }} verfügbar, " +
-                    "${visible.count { it.available == false }} ausverkauft, " +
-                    "${visible.count { it.available == null }} fehlgeschlagen. Höchste Shop-Menge $max."
-            }) {
-                val inset = 6.dp.toPx()
-                val chartHeight = size.height - 2 * inset
-                val baseline = size.height - inset
-                fun x(time: Long) = inset + ((time - start).toDouble() / (end - start) * (size.width - 2 * inset)).toFloat()
+    val inset = 6.dp
+    Row(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(top = READOUT_HEIGHT, end = 6.dp).height(CHART_HEIGHT),
+            verticalArrangement = Arrangement.SpaceBetween) {
+            Text("$max", style = axis, color = scheme.onSurfaceVariant)
+            Text("0", style = axis, color = scheme.onSurfaceVariant)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Readout(marker?.let { describe(it) }, marker?.let {
+                with(LocalDensity.current) { inset.toPx() } to (it.time - start).toFloat() / (end - start)
+            })
+            Canvas(Modifier.fillMaxWidth().height(CHART_HEIGHT)
+                .semantics {
+                    contentDescription = "Mengenverlauf: ${visible.size} Messungen, " +
+                        "${visible.count { it.available == true }} verfügbar, " +
+                        "${visible.count { it.available == false }} ausverkauft, " +
+                        "${visible.count { it.available == null }} fehlgeschlagen. Höchste Shop-Menge $max."
+                }
+                .pointerInput(Unit) {
+                    val padding = inset.toPx()
+                    fun pick(x: Float) {
+                        val (from, to) = currentRange
+                        val fraction = ((x - padding) / (size.width - 2 * padding)).coerceIn(0f, 1f)
+                        selected = nearest(currentVisible, from + (fraction * (to - from)).toLong())
+                    }
+                    awaitEachGesture {
+                        // Consumed so a tap on the chart reads a value instead of collapsing the card.
+                        val down = awaitFirstDown(requireUnconsumed = false).also { it.consume() }
+                        pick(down.position.x)
+                        var scrubbing = false
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            val delta = change.position - down.position
+                            if (!scrubbing && delta.getDistance() > viewConfiguration.touchSlop) {
+                                // Mostly vertical: hand the gesture to the list so it can scroll.
+                                if (abs(delta.y) > abs(delta.x)) {
+                                    selected = null
+                                    break
+                                }
+                                scrubbing = true
+                            }
+                            if (scrubbing) {
+                                change.consume()
+                                pick(change.position.x)
+                            }
+                        }
+                    }
+                }) {
+                val padding = inset.toPx()
+                val chartHeight = size.height - 2 * padding
+                val baseline = size.height - padding
+                fun x(time: Long) =
+                    padding + ((time - start).toDouble() / (end - start) * (size.width - 2 * padding)).toFloat()
                 fun y(quantity: Int) = baseline - quantity.toFloat() / max * chartHeight
                 for (fraction in listOf(0f, 0.5f, 1f)) {
-                    val gridY = inset + fraction * chartHeight
-                    drawLine(grid, Offset(inset, gridY), Offset(size.width - inset, gridY), 1.dp.toPx(),
+                    val gridY = padding + fraction * chartHeight
+                    drawLine(grid, Offset(padding, gridY), Offset(size.width - padding, gridY), 1.dp.toPx(),
                         pathEffect = if (fraction == 1f) null
                             else PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
                 }
@@ -170,7 +228,7 @@ fun HistoryChart(samples: List<Sample>, days: Int, intervalMinutes: Int) {
                     runs.last() += sample.time to quantity
                 }
                 val fill = Brush.verticalGradient(listOf(line.copy(alpha = 0.28f), line.copy(alpha = 0.02f)),
-                    startY = inset, endY = baseline)
+                    startY = padding, endY = baseline)
                 runs.forEach { run ->
                     val stroke = Path()
                     run.forEachIndexed { index, (time, quantity) ->
@@ -191,22 +249,79 @@ fun HistoryChart(samples: List<Sample>, days: Int, intervalMinutes: Int) {
                         drawPath(stroke, line, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                     }
                 }
+                fun color(sample: Sample) = when {
+                    sample.available == null -> failed
+                    sample.quantity == 0 -> soldOut
+                    else -> line
+                }
+                fun point(sample: Sample) = Offset(x(sample.time), sample.quantity?.let(::y) ?: baseline)
                 val dot = if (visible.size > 60) 1.6.dp.toPx() else 2.8.dp.toPx()
                 visible.forEach { sample ->
-                    when {
-                        sample.available == null -> drawCircle(failed, dot, Offset(x(sample.time), baseline))
-                        sample.quantity == 0 -> drawCircle(soldOut, dot, Offset(x(sample.time), baseline))
-                        sample.quantity != null -> drawCircle(line, dot, Offset(x(sample.time), y(sample.quantity)))
-                    }
+                    if (sample.available == null || sample.quantity != null) drawCircle(color(sample), dot, point(sample))
+                }
+                marker?.let { sample ->
+                    val position = point(sample)
+                    drawLine(guide.copy(alpha = 0.6f), Offset(position.x, 0f), Offset(position.x, size.height),
+                        1.dp.toPx())
+                    drawCircle(ring, 6.dp.toPx(), position)
+                    drawCircle(color(sample), 4.5.dp.toPx(), position)
                 }
             }
-        }
-        Row(Modifier.fillMaxWidth().padding(start = 18.dp)) {
-            Text(formatTime(start), Modifier.weight(1f), style = axis, color = scheme.onSurfaceVariant)
-            Text(formatTime(end), Modifier.weight(1f), style = axis, color = scheme.onSurfaceVariant,
-                textAlign = TextAlign.End)
+            Row(Modifier.fillMaxWidth()) {
+                Text(formatTime(start), Modifier.weight(1f), style = axis, color = scheme.onSurfaceVariant)
+                Text(formatTime(end), Modifier.weight(1f), style = axis, color = scheme.onSurfaceVariant,
+                    textAlign = TextAlign.End)
+            }
         }
     }
+}
+
+private val CHART_HEIGHT = 120.dp
+private val READOUT_HEIGHT = 30.dp
+
+/** Bubble centered above the selected point and clamped to the chart; a hint while nothing is selected. */
+@Composable
+private fun Readout(text: String?, position: Pair<Float, Float>?) {
+    val scheme = MaterialTheme.colorScheme
+    Layout(content = {
+        if (text == null) {
+            Text("Tippen oder wischen zum Ablesen", style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else {
+            Text(text, Modifier.background(scheme.inverseSurface, RoundedCornerShape(8.dp))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelMedium, color = scheme.inverseOnSurface, maxLines = 1)
+        }
+    }, modifier = Modifier.fillMaxWidth().height(READOUT_HEIGHT)) { measurables, constraints ->
+        val placeable = measurables.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            val y = (constraints.maxHeight - placeable.height) / 2
+            if (position == null) placeable.place((constraints.maxWidth - placeable.width) / 2, y)
+            else {
+                val (padding, fraction) = position
+                val center = padding + fraction * (constraints.maxWidth - 2 * padding)
+                val x = (center - placeable.width / 2f).toInt()
+                    .coerceIn(0, (constraints.maxWidth - placeable.width).coerceAtLeast(0))
+                placeable.place(x, y)
+            }
+        }
+    }
+}
+
+private fun describe(sample: Sample): String = when {
+    sample.available == null -> "Fehler"
+    sample.available == false -> "Ausverkauft"
+    sample.quantity != null -> "${sample.quantity} Stk."
+    else -> "Verfügbar"
+} + " · " + formatTime(sample.time)
+
+/** [samples] are sorted by time. */
+internal fun nearest(samples: List<Sample>, time: Long): Sample? {
+    if (samples.isEmpty()) return null
+    val index = samples.binarySearch { it.time.compareTo(time) }
+    if (index >= 0) return samples[index]
+    val after = -index - 1
+    return listOfNotNull(samples.getOrNull(after - 1), samples.getOrNull(after)).minBy { abs(it.time - time) }
 }
 
 fun formatTime(time: Long): String = DateTimeFormatter.ofPattern("dd.MM. HH:mm", Locale.GERMAN)

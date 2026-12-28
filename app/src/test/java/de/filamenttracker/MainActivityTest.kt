@@ -10,6 +10,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -69,6 +73,40 @@ class MainActivityTest {
         compose.waitUntil(5_000) { app.scheduleSettings.intervalMinutes.value == 60 }
         assertEquals(60, ScheduleSettings(app).intervalMinutes.value)
         compose.onNodeWithText("Stündlich", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun `eight hour range filters history and the chart shows values on touch`() {
+        val app = compose.activity.application as TrackerApplication
+        val variant = ShopVariant("123", "test-pla", "Test PLA", "Cyan / Spule", true, 20)
+        val now = System.currentTimeMillis()
+        compose.runOnIdle {
+            app.store.select(listOf(variant), setOf(variant.id))
+            app.store.record(variant.id, Sample(now - 10 * 60 * 60 * 1000, false, 0))
+            app.store.record(variant.id, Sample(now - 60 * 60 * 1000, true, 20))
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Cyan").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Cyan").performClick()
+        compose.onNodeWithText("1 von 2 Prüfungen verfügbar", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("8 Std").performClick()
+        compose.onNodeWithText("1 von 1 Prüfungen verfügbar", substring = true).assertIsDisplayed()
+
+        val chart = compose.onNodeWithContentDescription("Mengenverlauf", substring = true, useUnmergedTree = true)
+        compose.onNodeWithText("1 von 1 Prüfungen verfügbar", substring = true).performScrollTo()
+        chart.performTouchInput { click(centerRight) }
+        compose.onNodeWithText("20 Stk. · ", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        chart.assertIsDisplayed()
+
+        compose.onNodeWithText("24 Std").performClick()
+        chart.performTouchInput { swipe(center, centerLeft.copy(x = 1f)) }
+        compose.onNodeWithText("Ausverkauft · ", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        chart.performTouchInput { swipe(centerLeft.copy(x = 1f), centerRight) }
+        compose.onNodeWithText("20 Stk. · ", substring = true, useUnmergedTree = true).assertIsDisplayed()
+
+        // A vertical swipe starting on the chart must still scroll the list.
+        val top = chart.fetchSemanticsNode().boundsInWindow.top
+        chart.performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        assertTrue(chart.fetchSemanticsNode().boundsInWindow.top < top)
     }
 
     @Test fun `theme choice overrides the system setting and persists`() {

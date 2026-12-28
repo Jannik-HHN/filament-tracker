@@ -442,7 +442,7 @@ private fun WatchCard(
     onToggle: (Boolean) -> Unit, onRemove: () -> Unit, onShop: () -> Unit,
 ) {
     var expanded by rememberSaveable(watch.id) { mutableStateOf(false) }
-    var days by rememberSaveable(watch.id + "-days") { mutableIntStateOf(7) }
+    var hours by rememberSaveable(watch.id + "-hours") { mutableIntStateOf(7 * 24) }
     val label = remember(watch.label) { parseLabel(watch.label) }
     val state = watch.state()
     val latest = watch.latest
@@ -474,18 +474,18 @@ private fun WatchCard(
             Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 HorizontalDivider(color = scheme.outlineVariant)
-                val ranges = listOf(1 to "24 Std", 7 to "7 Tage", 30 to "30 Tage")
+                val ranges = listOf(8 to "8 Std", 24 to "24 Std", 7 * 24 to "7 Tage", 30 * 24 to "30 Tage")
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(36.dp)) {
                     ranges.forEachIndexed { index, (value, text) ->
-                        SegmentedButton(selected = days == value, onClick = { days = value }, icon = {},
-                            colors = segmentColors(),
+                        SegmentedButton(selected = hours == value, onClick = { hours = value }, icon = {},
+                            colors = segmentColors(), contentPadding = PaddingValues(horizontal = 4.dp),
                             shape = SegmentedButtonDefaults.itemShape(index, ranges.size)) {
                             Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                         }
                     }
                 }
-                HistoryChart(watch.samples, days, intervalMinutes)
-                val start = System.currentTimeMillis() - days * 24L * 60 * 60 * 1000
+                HistoryChart(watch.samples, hours, intervalMinutes)
+                val start = System.currentTimeMillis() - hours * 60L * 60 * 1000
                 val visible = watch.samples.filter { it.time >= start }
                 Text(buildString {
                     append(latest?.let { "Geprüft ${relativeTime(it.time)}" } ?: "Noch nicht geprüft")
@@ -493,7 +493,7 @@ private fun WatchCard(
                         "${visible.count { it.available != null }} Prüfungen verfügbar")
                 }, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                 latest?.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.error) }
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(scheme.surfaceContainer)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(scheme.surfaceContainerHigh)
                     .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

@@ -25,7 +25,9 @@ Android 8.0 oder neuer; kein Konto, kein Server und keine Firebase-Konfiguration
   Antippen öffnet die konkrete Variante im EU-Shop.
 - Kompakte Übersicht nach Produkt gruppiert: Farbsymbol, Farbname, Status (Verfügbar,
   Ausverkauft, Fehler, Pausiert) und gemeldete Shop-Menge. Antippen klappt Verlauf und Aktionen auf.
-- Lokaler SQLite-Verlauf für 30 Tage, Diagramme für 24 Stunden, 7 oder 30 Tage.
+- Lokaler SQLite-Verlauf für 30 Tage, Diagramme für 8 oder 24 Stunden, 7 oder 30 Tage.
+  Antippen oder waagerechtes Wischen über das Diagramm zeigt die Messung an dieser Stelle
+  (Shop-Menge bzw. Ausverkauft/Fehler mit Zeitpunkt).
 - Tracking pausieren und wieder aktivieren, ohne den Verlauf zu verlieren.
   Entfernen löscht auch die Historie (nach Rückfrage).
 - Manuelle Prüfung, sichtbare Abruffehler und Hinweis auf fehlende Benachrichtigungsrechte.
@@ -194,7 +196,8 @@ aktive Filamente, gebündeltes Speichern sowie Datenbank-Up-/Downgrades ohne Abs
 Farbmuster-Tests prüfen ein-, mehrfarbige und Verlaufsmuster, Transparenz, die
 Speicherung sowie die Migration bestehender Datenbanken (Schema 1 → 2) ohne Datenverlust.
 Compose-UI-Tests prüfen App-Start, Auswahl auf normalen und kleinen Displays
-sowie das Pausieren von Tracking und den gespeicherten WLAN-Schalter.
+sowie das Pausieren von Tracking, den gespeicherten WLAN-Schalter, die Designwahl,
+den 8-Stunden-Zeitraum und das Ablesen von Diagrammwerten per Tippen und Wischen.
 Netzwerktests prüfen Mobilfunk-/VPN-Sperre, getaktetes WLAN, Android 8,
 abgebrochene Abrufe und die Aktualisierung geplanter Jobs.
 Android-Tests laufen mit Robolectric ohne Emulator.
