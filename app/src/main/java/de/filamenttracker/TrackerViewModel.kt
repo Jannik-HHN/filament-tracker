@@ -18,6 +18,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private val app = application as TrackerApplication
     val watches = app.store.watches
     val checking = app.engine.checking
+    val wifiOnly = app.networkSettings.wifiOnly
+    private val mutableSavingNetwork = MutableStateFlow(false)
+    val savingNetwork = mutableSavingNetwork.asStateFlow()
+    val intervalMinutes = app.scheduleSettings.intervalMinutes
+    private val mutableSavingInterval = MutableStateFlow(false)
+    val savingInterval = mutableSavingInterval.asStateFlow()
     private val mutableVariants = MutableStateFlow<List<ShopVariant>>(emptyList())
     val variants = mutableVariants.asStateFlow()
     private val mutableLoading = MutableStateFlow(false)
@@ -25,7 +31,12 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     private val mutableError = MutableStateFlow<String?>(null)
     val error = mutableError.asStateFlow()
 
-    init { databaseAction { app.store.reload() } }
+    init {
+        databaseAction {
+            app.store.reload()
+            app.schedulePeriodic()
+        }
+    }
 
     fun load(input: String) {
         if (mutableLoading.value) return
@@ -48,21 +59,57 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         val variants = mutableVariants.value
         app.store.select(variants, selected)
         variants.filter { it.id !in selected }.forEach { StockNotifications(app).cancel(it.id) }
-        TrackingScheduler.now(app)
+        app.schedulePeriodic()
+        refresh()
         withContext(Dispatchers.Main) { done() }
     }
 
     fun toggle(watch: Watch, enabled: Boolean) = databaseAction {
         app.store.setEnabled(watch.id, enabled)
-        if (enabled) TrackingScheduler.now(app) else StockNotifications(app).cancel(watch.id)
+        app.schedulePeriodic()
+        if (enabled) refresh() else StockNotifications(app).cancel(watch.id)
     }
 
     fun remove(watch: Watch) = databaseAction {
         app.store.remove(watch.id)
         StockNotifications(app).cancel(watch.id)
+        app.schedulePeriodic()
     }
 
-    fun refresh() = TrackingScheduler.now(app)
+    fun refresh() = TrackingScheduler.now(app, wifiOnly.value)
+
+    fun setWifiOnly(enabled: Boolean) {
+        if (mutableSavingNetwork.value) return
+        mutableSavingNetwork.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                app.shop.updateNetworkPolicy { app.networkSettings.setWifiOnly(enabled) }
+                app.schedulePeriodic()
+                TrackingScheduler.now(app, enabled, replace = true)
+            } catch (e: IOException) {
+                Log.e("FilamentTracker", "Netzwerkeinstellung konnte nicht gespeichert werden.", e)
+                mutableError.value = e.localizedMessage
+            } finally {
+                mutableSavingNetwork.value = false
+            }
+        }
+    }
+
+    fun setIntervalMinutes(minutes: Int) {
+        if (mutableSavingInterval.value || minutes == intervalMinutes.value) return
+        mutableSavingInterval.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                app.scheduleSettings.setIntervalMinutes(minutes)
+                app.schedulePeriodic()
+            } catch (e: IOException) {
+                Log.e("FilamentTracker", "Pruefintervall konnte nicht gespeichert werden.", e)
+                mutableError.value = e.localizedMessage
+            } finally {
+                mutableSavingInterval.value = false
+            }
+        }
+    }
     fun clearError() { mutableError.value = null }
 
     private fun databaseAction(failed: () -> Unit = {}, action: suspend () -> Unit) {

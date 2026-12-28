@@ -16,6 +16,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -106,6 +107,10 @@ private fun TrackerScreen() {
     val watches by model.watches.collectAsStateWithLifecycle()
     val checking by model.checking.collectAsStateWithLifecycle()
     val error by model.error.collectAsStateWithLifecycle()
+    val wifiOnly by model.wifiOnly.collectAsStateWithLifecycle()
+    val savingNetwork by model.savingNetwork.collectAsStateWithLifecycle()
+    val intervalMinutes by model.intervalMinutes.collectAsStateWithLifecycle()
+    val savingInterval by model.savingInterval.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Watch?>(null) }
     var queued by remember { mutableStateOf(false) }
@@ -145,7 +150,7 @@ private fun TrackerScreen() {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Deine Filamente", style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold)
-                    Text("${watches.count { it.enabled }} aktiv  /  Pruefung ca. alle 20 Minuten",
+                    Text("${watches.count { it.enabled }} aktiv  /  Pruefung ca. ${intervalText(intervalMinutes)}",
                         color = MaterialTheme.colorScheme.primary)
                     Text("Android kann Pruefungen im Standby verzoegern. " +
                         "Verlauf und Auswahl bleiben lokal auf diesem Geraet.",
@@ -154,7 +159,41 @@ private fun TrackerScreen() {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text("EU-Shop wird geprueft ...")
                     } else if (queued) {
-                        Text("Pruefung eingeplant. Wartet ggf. auf Internet oder Android.")
+                        Text(if (wifiOnly) "Pruefung eingeplant. Wartet ggf. auf WLAN oder Android."
+                            else "Pruefung eingeplant. Wartet ggf. auf Internet oder Android.")
+                    }
+                }
+            }
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Nur WLAN", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                            Switch(checked = wifiOnly, onCheckedChange = model::setWifiOnly,
+                                enabled = !savingNetwork,
+                                modifier = Modifier.semantics { contentDescription = "Nur WLAN" })
+                        }
+                        Text(if (wifiOnly)
+                            "Alle App-Abfragen nur ueber WLAN. Ohne WLAN warten die Pruefungen. VPN wird nicht verwendet."
+                        else "WLAN und mobile Daten erlaubt. Gilt fuer Pruefungen und das Laden von Varianten.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Pruefintervall", fontWeight = FontWeight.Bold)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ScheduleSettings.OPTIONS.forEach { minutes ->
+                                FilterChip(selected = intervalMinutes == minutes, enabled = !savingInterval,
+                                    onClick = { model.setIntervalMinutes(minutes) },
+                                    label = { Text(intervalLabel(minutes)) })
+                            }
+                        }
+                        Text("Laengere Intervalle sparen Akku und Daten, melden Restocks aber spaeter. " +
+                            "Android kann Pruefungen zusaetzlich verzoegern.",
+                            style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -170,7 +209,7 @@ private fun TrackerScreen() {
                 }
             }
             items(watches, key = { it.id }) { watch ->
-                WatchCard(watch, onToggle = { model.toggle(watch, it) },
+                WatchCard(watch, intervalMinutes, onToggle = { model.toggle(watch, it) },
                     onRemove = { deleting = watch }, onShop = { openLink(watch.shopUrl) })
             }
             item { Spacer(Modifier.height(90.dp)) }
@@ -236,7 +275,10 @@ private fun NotificationNotice(onGranted: () -> Unit) {
 }
 
 @Composable
-private fun WatchCard(watch: Watch, onToggle: (Boolean) -> Unit, onRemove: () -> Unit, onShop: () -> Unit) {
+private fun WatchCard(
+    watch: Watch, intervalMinutes: Int,
+    onToggle: (Boolean) -> Unit, onRemove: () -> Unit, onShop: () -> Unit,
+) {
     var days by rememberSaveable(watch.id) { mutableStateOf(7) }
     val latest = watch.latest
     val status = when {
@@ -279,7 +321,7 @@ private fun WatchCard(watch: Watch, onToggle: (Boolean) -> Unit, onRemove: () ->
                     FilterChip(selected = days == value, onClick = { days = value }, label = { Text(label) })
                 }
             }
-            HistoryChart(watch.samples, days)
+            HistoryChart(watch.samples, days, intervalMinutes)
             Text("Gemeldete Shop-Menge, kein garantierter Lagerbestand. Kauflimits koennen die Werte " +
                 "begrenzen. Luecken = keine Messung, Fehler oder unbekannte Menge.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -292,7 +334,8 @@ private fun WatchCard(watch: Watch, onToggle: (Boolean) -> Unit, onRemove: () ->
 }
 
 @Composable
-private fun HistoryChart(samples: List<Sample>, days: Int) {
+private fun HistoryChart(samples: List<Sample>, days: Int, intervalMinutes: Int) {
+    val maxGap = 2L * intervalMinutes * 60 * 1000
     val end = System.currentTimeMillis()
     val start = end - days * 24L * 60 * 60 * 1000
     val visible = samples.filter { it.time in start..end }
@@ -326,7 +369,7 @@ private fun HistoryChart(samples: List<Sample>, days: Int) {
             val position = point(sample, quantity)
             val previous = visible.getOrNull(index - 1)
             // Do not interpolate across failures, pauses or long Android scheduling delays.
-            if (previous?.quantity != null && sample.time - previous.time <= 40 * 60 * 1000) {
+            if (previous?.quantity != null && sample.time - previous.time <= maxGap) {
                 val old = point(previous, previous.quantity)
                 drawLine(color, old, Offset(position.x, old.y), 2.dp.toPx())
                 drawLine(color, Offset(position.x, old.y), position, 2.dp.toPx())
@@ -432,6 +475,15 @@ private fun Picker(model: TrackerViewModel, watches: List<Watch>, onDismiss: () 
             }
         }
     }
+}
+
+private fun intervalLabel(minutes: Int): String =
+    if (minutes % 60 == 0) "${minutes / 60} Std" else "$minutes Min"
+
+private fun intervalText(minutes: Int): String = when {
+    minutes == 60 -> "jede Stunde"
+    minutes % 60 == 0 -> "alle ${minutes / 60} Stunden"
+    else -> "alle $minutes Minuten"
 }
 
 private fun formatTime(time: Long): String = DateTimeFormatter.ofPattern("dd.MM. HH:mm", Locale.GERMAN)

@@ -98,4 +98,32 @@ class TrackerStoreTest {
         assertNull(sample.quantity)
         assertEquals("HTTP 503", sample.error)
     }
+
+    @Test fun `batch recording stores every enabled watch and skips paused ones`() {
+        val other = variant.copy(id = "456", label = "Rot / Spule")
+        val paused = variant.copy(id = "789", label = "Blau / Spule")
+        store.select(listOf(variant, other, paused), setOf(variant.id, other.id, paused.id))
+        store.setEnabled(paused.id, false)
+        store.recordAll(mapOf(variant.id to Sample(now, true, 5), other.id to Sample(now, false, 0),
+            paused.id to Sample(now, true, 7)))
+        val byId = store.watches.value.associateBy { it.id }
+        assertEquals(5, byId.getValue(variant.id).latest?.quantity)
+        assertEquals(false, byId.getValue(other.id).latest?.available)
+        assertTrue(byId.getValue(paused.id).samples.isEmpty())
+        assertTrue(store.hasEnabledWatches())
+    }
+
+    @Test fun `unknown schema upgrade or downgrade resets data instead of crashing`() {
+        store.record(variant.id, Sample(now, true, 20))
+        store.close()
+        store = TrackerStore(context, TrackerStore.SCHEMA_VERSION + 1)
+        store.reload()
+        assertTrue(store.watches.value.isEmpty())
+        store.select(listOf(variant), setOf(variant.id))
+        store.close()
+        store = TrackerStore(context)
+        store.reload()
+        assertTrue(store.watches.value.isEmpty())
+        assertFalse(store.hasEnabledWatches())
+    }
 }

@@ -1,6 +1,8 @@
 package de.filamenttracker
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.hasText
 import androidx.lifecycle.ViewModelProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import de.filamenttracker.data.Sample
 import de.filamenttracker.data.ShopVariant
 import org.junit.Rule
@@ -31,12 +34,31 @@ class MainActivityTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     @Test fun `fresh app opens variant picker without requiring a server or account`() {
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Keinen Restock verpassen"))
         compose.onNodeWithText("Keinen Restock verpassen").assertIsDisplayed()
-        compose.onNodeWithText("Erstes Filament auswaehlen").performClick()
+        compose.onNodeWithText("+ Filament").performClick()
         compose.onNodeWithText("Filament auswaehlen").assertIsDisplayed()
         compose.onNodeWithText("EU-Produktlink oder Produktkennung").assertIsDisplayed()
         compose.onNodeWithText("Schliessen").performClick()
         compose.onNodeWithText("Deine Filamente").assertIsDisplayed()
+    }
+
+    @Test fun `wifi-only toggle persists and remains enabled after activity recreation`() {
+        val app = compose.activity.application as TrackerApplication
+        compose.onNodeWithContentDescription("Nur WLAN").assertIsOff().performClick()
+        compose.waitUntil(5_000) { app.networkSettings.wifiOnly.value }
+        assertTrue(NetworkSettings(app).wifiOnly.value)
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithContentDescription("Nur WLAN").assertIsOn()
+    }
+
+    @Test fun `interval choice persists and updates the summary`() {
+        val app = compose.activity.application as TrackerApplication
+        compose.onNodeWithText("Pruefung ca. alle 20 Minuten", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("1 Std").performClick()
+        compose.waitUntil(5_000) { app.scheduleSettings.intervalMinutes.value == 60 }
+        assertEquals(60, ScheduleSettings(app).intervalMinutes.value)
+        compose.onNodeWithText("Pruefung ca. jede Stunde", substring = true).assertIsDisplayed()
     }
 
     @Test

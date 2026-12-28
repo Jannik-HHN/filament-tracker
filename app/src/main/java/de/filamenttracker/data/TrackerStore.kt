@@ -4,10 +4,12 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-class TrackerStore(context: Context) : SQLiteOpenHelper(context, "tracker.db", null, 1) {
+class TrackerStore(context: Context, version: Int = SCHEMA_VERSION) :
+    SQLiteOpenHelper(context, "tracker.db", null, version) {
     private val mutableWatches = MutableStateFlow<List<Watch>>(emptyList())
     val watches = mutableWatches.asStateFlow()
 
@@ -32,7 +34,25 @@ class TrackerStore(context: Context) : SQLiteOpenHelper(context, "tracker.db", n
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        error("Keine Datenbankmigration von $oldVersion nach $newVersion vorhanden.")
+        for (version in oldVersion until newVersion) {
+            val migration = MIGRATIONS[version]
+            if (migration == null) {
+                recreate(db, "Keine Datenbankmigration von $version nach ${version + 1} vorhanden.")
+                return
+            }
+            migration(db)
+        }
+    }
+
+    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) =
+        recreate(db, "Datenbank-Downgrade von $oldVersion nach $newVersion.")
+
+    // Losing local history is preferable to a crash loop on every app start.
+    private fun recreate(db: SQLiteDatabase, reason: String) {
+        Log.w("FilamentTracker", "$reason Lokale Auswahl und Verlauf werden zurueckgesetzt.")
+        db.execSQL("DROP TABLE IF EXISTS samples")
+        db.execSQL("DROP TABLE IF EXISTS watches")
+        onCreate(db)
     }
 
     @Synchronized
@@ -40,27 +60,31 @@ class TrackerStore(context: Context) : SQLiteOpenHelper(context, "tracker.db", n
         mutableWatches.value = readWatches()
     }
 
-    private fun readWatches(): List<Watch> = readableDatabase.rawQuery(
-        "SELECT id, slug, product, label, enabled FROM watches ORDER BY product, label", null
-    ).use { cursor ->
-        buildList {
-            while (cursor.moveToNext()) {
-                val id = cursor.getString(0)
-                val history = readableDatabase.rawQuery(
-                    "SELECT time, available, quantity, error FROM samples WHERE watch_id=? ORDER BY time, id",
-                    arrayOf(id)
-                ).use { samples ->
-                    buildList {
-                        while (samples.moveToNext()) add(
-                            Sample(samples.getLong(0),
-                                if (samples.isNull(1)) null else samples.getInt(1) == 1,
-                                if (samples.isNull(2)) null else samples.getInt(2),
-                                samples.getString(3))
-                        )
-                    }
+    @Synchronized
+    fun hasEnabledWatches(): Boolean =
+        readableDatabase.rawQuery("SELECT 1 FROM watches WHERE enabled=1 LIMIT 1", null).use { it.moveToFirst() }
+
+    private fun readWatches(): List<Watch> {
+        val history = mutableMapOf<String, MutableList<Sample>>()
+        readableDatabase.rawQuery(
+            "SELECT watch_id, time, available, quantity, error FROM samples ORDER BY watch_id, time, id", null
+        ).use { samples ->
+            while (samples.moveToNext()) history.getOrPut(samples.getString(0)) { mutableListOf() }.add(
+                Sample(samples.getLong(1),
+                    if (samples.isNull(2)) null else samples.getInt(2) == 1,
+                    if (samples.isNull(3)) null else samples.getInt(3),
+                    samples.getString(4))
+            )
+        }
+        return readableDatabase.rawQuery(
+            "SELECT id, slug, product, label, enabled FROM watches ORDER BY product, label", null
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    val id = cursor.getString(0)
+                    add(Watch(id, cursor.getString(1), cursor.getString(2),
+                        cursor.getString(3), cursor.getInt(4) == 1, history[id].orEmpty()))
                 }
-                add(Watch(id, cursor.getString(1), cursor.getString(2),
-                    cursor.getString(3), cursor.getInt(4) == 1, history))
             }
         }
     }
@@ -110,33 +134,41 @@ class TrackerStore(context: Context) : SQLiteOpenHelper(context, "tracker.db", n
     }
 
     @Synchronized
-    fun record(id: String, sample: Sample) {
+    fun record(id: String, sample: Sample) = recordAll(mapOf(id to sample))
+
+    @Synchronized
+    fun recordAll(samples: Map<String, Sample>) {
+        if (samples.isEmpty()) return
         transaction {
-            val state = writableDatabase.rawQuery(
-                "SELECT previous, pending FROM watches WHERE id=? AND enabled=1", arrayOf(id)
-            ).use { cursor ->
-                if (!cursor.moveToFirst()) null else Pair(
-                    if (cursor.isNull(0)) null else cursor.getInt(0) == 1, cursor.getInt(1) == 1
-                )
-            } ?: return@transaction
-            writableDatabase.insertOrThrow("samples", null, ContentValues().apply {
-                put("watch_id", id)
-                put("time", sample.time)
-                put("available", sample.available?.let { if (it) 1 else 0 })
-                put("quantity", sample.quantity)
-                put("error", sample.error)
-            })
-            if (sample.available != null) {
-                writableDatabase.update("watches", ContentValues().apply {
-                    put("previous", if (sample.available) 1 else 0)
-                    put("pending", if (sample.available &&
-                        (state.second || shouldNotify(state.first, sample.available))) 1 else 0)
-                }, "id=?", arrayOf(id))
-            }
+            samples.forEach { (id, sample) -> recordInternal(id, sample) }
             writableDatabase.delete("samples", "time < ?",
-                arrayOf((sample.time - 30L * 24 * 60 * 60 * 1000).toString()))
+                arrayOf((samples.values.maxOf { it.time } - 30L * 24 * 60 * 60 * 1000).toString()))
         }
         reload()
+    }
+
+    private fun recordInternal(id: String, sample: Sample) {
+        val state = writableDatabase.rawQuery(
+            "SELECT previous, pending FROM watches WHERE id=? AND enabled=1", arrayOf(id)
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) null else Pair(
+                if (cursor.isNull(0)) null else cursor.getInt(0) == 1, cursor.getInt(1) == 1
+            )
+        } ?: return
+        writableDatabase.insertOrThrow("samples", null, ContentValues().apply {
+            put("watch_id", id)
+            put("time", sample.time)
+            put("available", sample.available?.let { if (it) 1 else 0 })
+            put("quantity", sample.quantity)
+            put("error", sample.error)
+        })
+        if (sample.available != null) {
+            writableDatabase.update("watches", ContentValues().apply {
+                put("previous", if (sample.available) 1 else 0)
+                put("pending", if (sample.available &&
+                    (state.second || shouldNotify(state.first, sample.available))) 1 else 0)
+            }, "id=?", arrayOf(id))
+        }
     }
 
     @Synchronized
@@ -158,5 +190,11 @@ class TrackerStore(context: Context) : SQLiteOpenHelper(context, "tracker.db", n
         } finally {
             writableDatabase.endTransaction()
         }
+    }
+
+    companion object {
+        const val SCHEMA_VERSION = 1
+        // Key = version to migrate from. Add an entry here whenever SCHEMA_VERSION is raised.
+        private val MIGRATIONS: Map<Int, (SQLiteDatabase) -> Unit> = emptyMap()
     }
 }

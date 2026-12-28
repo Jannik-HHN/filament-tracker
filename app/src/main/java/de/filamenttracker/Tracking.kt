@@ -8,7 +8,10 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.sqlite.SQLiteException
 import android.net.Uri
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -25,6 +28,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import de.filamenttracker.data.Sample
 import de.filamenttracker.data.ShopClient
+import de.filamenttracker.data.ShopRequestCancelledException
 import de.filamenttracker.data.TrackerStore
 import de.filamenttracker.data.Watch
 import kotlinx.coroutines.Dispatchers
@@ -42,13 +46,55 @@ class TrackerApplication : Application(), Configuration.Provider {
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().build()
     val store by lazy { TrackerStore(this) }
-    val shop by lazy { ShopClient() }
+    val networkSettings by lazy { NetworkSettings(this) }
+    val scheduleSettings by lazy { ScheduleSettings(this) }
+    private val networkPolicy by lazy { WifiNetworkPolicy(this, networkSettings) }
+    val shop by lazy { ShopClient(networkPolicy::clientForRequest) }
     val engine by lazy { TrackingEngine(store, shop, StockNotifications(this)) }
 
     override fun onCreate() {
         super.onCreate()
         StockNotifications(this).createChannel()
-        TrackingScheduler.periodic(this)
+    }
+
+    // Settings and watches are written before this runs, so the last caller always applies the newest state.
+    // Performs a small database read; call off the main thread.
+    @Synchronized
+    fun schedulePeriodic() {
+        val active = try {
+            store.hasEnabledWatches()
+        } catch (e: SQLiteException) {
+            Log.e("FilamentTracker", "Aktive Filamente konnten nicht gelesen werden; Pruefung bleibt geplant.", e)
+            true
+        }
+        if (active) {
+            TrackingScheduler.periodic(this, networkSettings.wifiOnly.value, scheduleSettings.intervalMinutes.value)
+        } else {
+            TrackingScheduler.cancelPeriodic(this)
+        }
+    }
+}
+
+class ScheduleSettings(context: Context) {
+    private val preferences = context.getSharedPreferences("schedule-settings", Context.MODE_PRIVATE)
+    private val mutableInterval = MutableStateFlow(
+        preferences.getInt(KEY, DEFAULT_MINUTES).takeIf { it in OPTIONS } ?: DEFAULT_MINUTES
+    )
+    val intervalMinutes = mutableInterval.asStateFlow()
+
+    @Synchronized
+    fun setIntervalMinutes(minutes: Int) {
+        require(minutes in OPTIONS) { "Nicht unterstuetztes Pruefintervall: $minutes" }
+        if (!preferences.edit().putInt(KEY, minutes).commit()) {
+            throw IOException("Das Pruefintervall konnte nicht gespeichert werden.")
+        }
+        mutableInterval.value = minutes
+    }
+
+    companion object {
+        private const val KEY = "interval-minutes"
+        const val DEFAULT_MINUTES = 20
+        val OPTIONS = listOf(20, 30, 60, 120)
     }
 }
 
@@ -111,7 +157,8 @@ class TrackingEngine(
     private val mutableChecking = MutableStateFlow(false)
     val checking = mutableChecking.asStateFlow()
 
-    suspend fun check() = mutex.withLock {
+    /** Returns false when no watch is enabled, so callers can stop periodic wake-ups. */
+    suspend fun check(): Boolean = mutex.withLock {
         withContext(Dispatchers.IO) {
             mutableChecking.value = true
             try {
@@ -119,29 +166,37 @@ class TrackingEngine(
                 val groups = store.watches.value.filter { it.enabled }.groupBy { it.slug }
                 for ((slug, watches) in groups) {
                     currentCoroutineContext().ensureActive()
-                    try {
+                    val samples = try {
                         val variants = shop.load(slug).associateBy { it.id }
                         currentCoroutineContext().ensureActive()
                         val now = System.currentTimeMillis()
-                        watches.forEach { watch ->
+                        watches.associate { watch ->
                             val variant = variants[watch.id]
-                            if (variant == null) {
-                                store.record(watch.id, Sample(now, null, null,
-                                    "Variante fehlt im Shop. Nicht als ausverkauft gewertet."))
-                            } else {
-                                store.record(watch.id, Sample(now, variant.available, variant.quantity))
-                                if (!variant.available) notifications.cancel(watch.id)
-                                store.deliverPending(watch.id, notifications::post)
-                            }
+                            watch.id to (variant?.let { Sample(now, it.available, it.quantity) }
+                                ?: Sample(now, null, null, "Variante fehlt im Shop. Nicht als ausverkauft gewertet."))
                         }
+                    } catch (e: WifiRequiredException) {
+                        throw e
+                    } catch (e: ShopRequestCancelledException) {
+                        throw e
                     } catch (e: IOException) {
                         Log.w("FilamentTracker", "Pruefung fuer $slug fehlgeschlagen.", e)
-                        watches.forEach {
-                            store.record(it.id, Sample(System.currentTimeMillis(), null, null,
-                                e.localizedMessage ?: "Netzwerkfehler beim Abrufen."))
+                        val now = System.currentTimeMillis()
+                        watches.associate {
+                            it.id to Sample(now, null, null, e.localizedMessage ?: "Netzwerkfehler beim Abrufen.")
+                        }
+                    }
+                    // One transaction and one reload per product family instead of per variant.
+                    store.recordAll(samples)
+                    samples.forEach { (id, sample) ->
+                        when (sample.available) {
+                            false -> notifications.cancel(id)
+                            true -> store.deliverPending(id, notifications::post)
+                            null -> Unit
                         }
                     }
                 }
+                groups.isNotEmpty()
             } finally {
                 mutableChecking.value = false
             }
@@ -150,30 +205,60 @@ class TrackingEngine(
 }
 
 object TrackingScheduler {
-    private val constraints = Constraints.Builder()
-        .setRequiredNetworkType(NetworkType.CONNECTED).build()
+    private fun constraints(wifiOnly: Boolean): Constraints {
+        val builder = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED)
+        if (wifiOnly && Build.VERSION.SDK_INT >= 28) {
+            builder.setRequiredNetworkRequest(
+                NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                    .build(),
+                NetworkType.CONNECTED
+            )
+        }
+        return builder.build()
+    }
 
-    fun periodic(context: Context) {
+    fun periodic(
+        context: Context,
+        wifiOnly: Boolean = false,
+        intervalMinutes: Int = ScheduleSettings.DEFAULT_MINUTES,
+    ) {
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            "stock-periodic", ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<StockWorker>(20, TimeUnit.MINUTES)
-                .setInitialDelay(20, TimeUnit.MINUTES)
-                .setConstraints(constraints).build()
+            "stock-periodic", ExistingPeriodicWorkPolicy.UPDATE,
+            PeriodicWorkRequestBuilder<StockWorker>(intervalMinutes.toLong(), TimeUnit.MINUTES)
+                .setInitialDelay(intervalMinutes.toLong(), TimeUnit.MINUTES)
+                .setConstraints(constraints(wifiOnly)).build()
         )
     }
 
-    fun now(context: Context) {
+    fun cancelPeriodic(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork("stock-periodic")
+    }
+
+    fun now(context: Context, wifiOnly: Boolean = false, replace: Boolean = false) {
         WorkManager.getInstance(context).enqueueUniqueWork(
-            "stock-manual", ExistingWorkPolicy.APPEND_OR_REPLACE,
-            OneTimeWorkRequestBuilder<StockWorker>().setConstraints(constraints).build()
+            "stock-manual", if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.APPEND_OR_REPLACE,
+            OneTimeWorkRequestBuilder<StockWorker>().setConstraints(constraints(wifiOnly)).build()
         )
     }
 }
 
 class StockWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
-        (applicationContext as TrackerApplication).engine.check()
-        // Individual fetch errors are stored as gaps and retried at the next scheduled check.
-        return Result.success()
+        return try {
+            val app = applicationContext as TrackerApplication
+            // Nothing to track: stop waking the device until a watch is enabled again.
+            if (!app.engine.check()) app.schedulePeriodic()
+            // Individual fetch errors are stored as gaps and retried at the next scheduled check.
+            Result.success()
+        } catch (e: WifiRequiredException) {
+            Log.i("FilamentTracker", "Pruefung wartet auf WLAN.", e)
+            Result.retry()
+        } catch (e: ShopRequestCancelledException) {
+            Log.i("FilamentTracker", "Pruefung wird mit neuer Netzwerkeinstellung wiederholt.", e)
+            Result.retry()
+        }
     }
 }

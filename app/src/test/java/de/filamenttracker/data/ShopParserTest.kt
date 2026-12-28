@@ -4,6 +4,11 @@ import com.google.gson.Gson
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class ShopParserTest {
     private fun page(soldOut: String = "false", limit: String = "\"20\"", maximum: String = "1000"): String {
@@ -35,6 +40,9 @@ class ShopParserTest {
         assertNull(ShopParser.parse(page(limit = "\"99999\""), "test-pla")[0].quantity)
         assertNull(ShopParser.parse(page(limit = "\"0\""), "test-pla")[0].quantity)
         assertEquals(1000, ShopParser.parse(page(limit = "null"), "test-pla")[0].quantity)
+        // Seen live on oversold PLA Matte variants; must not fail the whole product family or fall back to maximum.
+        assertNull(ShopParser.parse(page(limit = "\"-4\""), "test-pla")[0].quantity)
+        assertEquals(0, ShopParser.parse(page(soldOut = "true", limit = "\"-4\""), "test-pla")[0].quantity)
     }
 
     @Test fun `missing boolean and malformed quantity are explicit errors`() {
@@ -56,6 +64,31 @@ class ShopParserTest {
         }
     }
 
+    @Test fun `changing network policy cancels an in-flight request`() {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val executor = Executors.newSingleThreadExecutor()
+        val shop = ShopClient { base ->
+            base.newBuilder().addInterceptor { chain ->
+                started.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+                assertTrue(chain.call().isCanceled())
+                throw IOException("Canceled")
+            }.build()
+        }
+        try {
+            val fetch = executor.submit<List<ShopVariant>> { shop.load("pla-palette") }
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            shop.updateNetworkPolicy {}
+            release.countDown()
+            val failure = assertThrows(ExecutionException::class.java) { fetch.get(5, TimeUnit.SECONDS) }
+            assertTrue(failure.cause is ShopRequestCancelledException)
+        } finally {
+            release.countDown()
+            executor.shutdownNow()
+        }
+    }
+
     @Test fun `live EU shop contains selectable variants with quantities`() {
         assumeTrue("Opt-in network smoke test", System.getenv("FILAMENT_LIVE_TESTS") == "1")
         val shop = ShopClient()
@@ -66,6 +99,7 @@ class ShopParserTest {
         assertTrue(basic.size > 20)
         assertTrue(basic.any { it.available && it.quantity != null })
         assertTrue(basic.any { !it.available && it.quantity == 0 })
+        for (slug in listOf("pla-matte", "petg-matte")) assertTrue(slug, shop.load(slug).isNotEmpty())
         println("Live shop verified: ${palette.size} PLA Palette and ${basic.size} PLA Basic variants.")
     }
 }
