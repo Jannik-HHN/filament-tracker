@@ -113,6 +113,43 @@ class TrackerStoreTest {
         assertTrue(store.hasEnabledWatches())
     }
 
+    @Test fun `swatches are stored on selection and backfilled for existing watches`() {
+        val blue = Swatch(listOf(0x0090DA))
+        val other = variant.copy(id = "456", label = "Rot / Spule")
+        store.select(listOf(variant, other), setOf(variant.id, other.id), mapOf(other.id to blue))
+        assertNull(store.watches.value.first { it.id == variant.id }.swatch)
+        assertEquals(blue, store.watches.value.first { it.id == other.id }.swatch)
+        val split = Swatch(listOf(0x3A913F, 0x720062))
+        store.setSwatches(mapOf(variant.id to split))
+        store.close()
+        store = TrackerStore(context)
+        store.reload()
+        assertEquals(split, store.watches.value.first { it.id == variant.id }.swatch)
+    }
+
+    @Test fun `version 1 database is migrated without losing watches or history`() {
+        store.close()
+        context.deleteDatabase("tracker.db")
+        context.openOrCreateDatabase("tracker.db", 0, null).use { db ->
+            db.execSQL("CREATE TABLE watches (id TEXT PRIMARY KEY, slug TEXT NOT NULL, product TEXT NOT NULL, " +
+                "label TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, previous INTEGER, " +
+                "pending INTEGER NOT NULL DEFAULT 0)")
+            db.execSQL("CREATE TABLE samples (id INTEGER PRIMARY KEY AUTOINCREMENT, watch_id TEXT NOT NULL " +
+                "REFERENCES watches(id) ON DELETE CASCADE, time INTEGER NOT NULL, available INTEGER, " +
+                "quantity INTEGER, error TEXT)")
+            db.execSQL("INSERT INTO watches (id, slug, product, label) VALUES ('123', 'test-pla', 'Test PLA', 'Cyan')")
+            db.execSQL("INSERT INTO samples (watch_id, time, available, quantity) VALUES ('123', $now, 1, 20)")
+            db.version = 1
+        }
+        store = TrackerStore(context)
+        store.reload()
+        val watch = store.watches.value.single()
+        assertNull(watch.swatch)
+        assertEquals(20, watch.latest?.quantity)
+        store.setSwatches(mapOf(watch.id to Swatch(listOf(0x0090DA))))
+        assertEquals(0x0090DA, store.watches.value.single().swatch?.colors?.single())
+    }
+
     @Test fun `unknown schema upgrade or downgrade resets data instead of crashing`() {
         store.record(variant.id, Sample(now, true, 20))
         store.close()

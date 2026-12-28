@@ -12,63 +12,89 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
@@ -76,26 +102,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.filamenttracker.data.QUICK_FILAMENTS
-import de.filamenttracker.data.Sample
+import de.filamenttracker.data.ShopVariant
+import de.filamenttracker.data.Swatch
 import de.filamenttracker.data.Watch
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent {
-            val colors = if (isSystemInDarkTheme()) darkColorScheme(
-                primary = Color(0xFF6EDBB4), secondary = Color(0xFFA6CDBF)
-            ) else lightColorScheme(
-                primary = Color(0xFF087F5B), secondary = Color(0xFF46675A),
-                background = Color(0xFFF5F8F5), surface = Color(0xFFF5F8F5),
-            )
-            MaterialTheme(colorScheme = colors) { TrackerScreen() }
-        }
+        setContent { TrackerTheme { TrackerScreen() } }
     }
 }
 
@@ -125,105 +140,90 @@ private fun TrackerScreen() {
         }
     }
     LaunchedEffect(checking) { if (checking) queued = false }
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val listState = rememberLazyListState()
+    val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+    val scheme = MaterialTheme.colorScheme
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = scheme.background,
         topBar = {
-            TopAppBar(title = {
-                Column {
-                    Text("Filament Tracker", fontWeight = FontWeight.Bold)
-                    Text("Bambu Lab  /  EU-Shop", style = MaterialTheme.typography.labelMedium)
-                }
-            }, actions = {
-                TextButton(enabled = !checking && !queued && watches.any { it.enabled }, onClick = {
-                    model.refresh()
-                    queued = true
-                }) { Text("Prüfen") }
-            })
+            Column {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("Filament Tracker", style = MaterialTheme.typography.titleLarge)
+                            Text(when {
+                                checking -> "EU-Shop wird geprüft …"
+                                queued -> if (wifiOnly) "Prüfung eingeplant · wartet ggf. auf WLAN"
+                                    else "Prüfung eingeplant · wartet ggf. auf Internet"
+                                else -> "Bambu Lab · EU-Shop"
+                            }, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                        }
+                    },
+                    actions = {
+                        if (checking) {
+                            CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.5.dp)
+                        } else {
+                            IconButton(enabled = !queued && watches.any { it.enabled }, onClick = {
+                                model.refresh()
+                                queued = true
+                            }) { Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Jetzt prüfen") }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = scheme.background, scrolledContainerColor = scheme.surfaceContainer),
+                    scrollBehavior = scrollBehavior,
+                )
+                if (checking) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { adding = true }) { Text("+ Filament", Modifier.padding(16.dp)) }
+            ExtendedFloatingActionButton(
+                onClick = { adding = true }, expanded = fabExpanded,
+                modifier = Modifier.semantics { contentDescription = "Filament hinzufügen" },
+                icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
+                text = { Text("Filament") },
+                containerColor = scheme.primary, contentColor = scheme.onPrimary,
+            )
         }
     ) { padding ->
         LazyColumn(
-            Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
+            state = listState,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp,
+                bottom = padding.calculateBottomPadding() + 96.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Deine Filamente", style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold)
-                    Text("${watches.count { it.enabled }} aktiv  /  Prüfung ca. ${intervalText(intervalMinutes)}",
-                        color = MaterialTheme.colorScheme.primary)
-                    Text("Android kann Prüfungen im Standby verzögern. " +
-                        "Verlauf und Auswahl bleiben lokal auf diesem Gerät.",
-                        style = MaterialTheme.typography.bodySmall)
-                    if (checking) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text("EU-Shop wird geprüft ...")
-                    } else if (queued) {
-                        Text(if (wifiOnly) "Prüfung eingeplant. Wartet ggf. auf WLAN oder Android."
-                            else "Prüfung eingeplant. Wartet ggf. auf Internet oder Android.")
-                    }
+            // Always present: LazyColumn anchors on the first visible key, so inserting it later would hide it.
+            item(key = "overview") { if (watches.isNotEmpty()) Overview(watches) }
+            item(key = "settings") {
+                SettingsCard(intervalMinutes, wifiOnly, savingInterval, savingNetwork,
+                    onInterval = model::setIntervalMinutes, onWifiOnly = model::setWifiOnly)
+            }
+            item(key = "notifications") { NotificationNotice(onGranted = { model.refresh() }) }
+            if (watches.isEmpty()) item(key = "empty") { EmptyState(onAdd = { adding = true }) }
+            watches.groupBy { it.product }.forEach { (product, group) ->
+                item(key = "header-$product") { SectionHeader(product, group) }
+                items(group, key = { it.id }) { watch ->
+                    WatchCard(watch, intervalMinutes, onToggle = { model.toggle(watch, it) },
+                        onRemove = { deleting = watch }, onShop = { openLink(watch.shopUrl) })
                 }
             }
-            item {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Nur WLAN", Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                            Switch(checked = wifiOnly, onCheckedChange = model::setWifiOnly,
-                                enabled = !savingNetwork,
-                                modifier = Modifier.semantics { contentDescription = "Nur WLAN" })
-                        }
-                        Text(if (wifiOnly)
-                            "Alle App-Abfragen nur über WLAN. Ohne WLAN warten die Prüfungen. VPN wird nicht verwendet."
-                        else "WLAN und mobile Daten erlaubt. Gilt für Prüfungen und das Laden von Varianten.",
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-            item {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Prüfintervall", fontWeight = FontWeight.Bold)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ScheduleSettings.OPTIONS.forEach { minutes ->
-                                FilterChip(selected = intervalMinutes == minutes, enabled = !savingInterval,
-                                    onClick = { model.setIntervalMinutes(minutes) },
-                                    label = { Text(intervalLabel(minutes)) })
-                            }
-                        }
-                        Text("Längere Intervalle sparen Akku und Daten, melden Restocks aber später. " +
-                            "Android kann Prüfungen zusätzlich verzögern.",
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-            item { NotificationNotice(onGranted = { model.refresh() }) }
-            if (watches.isEmpty()) item {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Keinen Restock verpassen", style = MaterialTheme.typography.titleLarge)
-                        Text("Wähle dein Filament, die Farbe und Spule oder Nachfüllung. " +
-                            "Wir melden uns, sobald die ausgewählte Variante verfügbar ist.")
-                        Button(onClick = { adding = true }) { Text("Erstes Filament auswählen") }
-                    }
-                }
-            }
-            items(watches, key = { it.id }) { watch ->
-                WatchCard(watch, intervalMinutes, onToggle = { model.toggle(watch, it) },
-                    onRemove = { deleting = watch }, onShop = { openLink(watch.shopUrl) })
-            }
-            item { Spacer(Modifier.height(90.dp)) }
         }
     }
     if (adding) Picker(model, watches, onDismiss = { adding = false })
     deleting?.let { watch ->
         AlertDialog(
             onDismissRequest = { deleting = null },
+            icon = { ColorSwatch(watch.swatch, size = 36.dp) },
             title = { Text("Filament entfernen?") },
-            text = { Text("${watch.product} / ${watch.label}\n\nAuch der lokale Verlauf wird gelöscht. " +
-                "Zum Behalten des Verlaufs stattdessen den Tracking-Schalter ausschalten.") },
-            confirmButton = { TextButton(onClick = { model.remove(watch); deleting = null }) { Text("Entfernen") } },
+            text = { Text("${watch.product} · ${parseLabel(watch.label).color}\n\nAuch der lokale Verlauf wird " +
+                "gelöscht. Zum Behalten des Verlaufs stattdessen das Tracking pausieren.") },
+            confirmButton = {
+                TextButton(onClick = { model.remove(watch); deleting = null },
+                    colors = ButtonDefaults.textButtonColors(contentColor = scheme.error)) { Text("Entfernen") }
+            },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Abbrechen") } }
         )
     }
@@ -231,6 +231,94 @@ private fun TrackerScreen() {
         AlertDialog(onDismissRequest = { model.clearError(); linkError = null },
             title = { Text("Aktion nicht möglich") }, text = { Text(message) },
             confirmButton = { TextButton(onClick = { model.clearError(); linkError = null }) { Text("OK") } })
+    }
+}
+
+@Composable
+private fun Overview(watches: List<Watch>) {
+    val states = watches.map { it.state() }
+    val tracker = LocalTrackerColors.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StatTile("${watches.count { it.enabled }}", "Aktiv", MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+        StatTile("${states.count { it == StockState.AVAILABLE }}", "Verfügbar", tracker.onAvailable, Modifier.weight(1f),
+            accent = tracker.available)
+        StatTile("${states.count { it == StockState.SOLD_OUT }}", "Ausverkauft", tracker.onSoldOut, Modifier.weight(1f),
+            accent = tracker.soldOut)
+    }
+}
+
+@Composable
+private fun StatTile(value: String, label: String, color: Color, modifier: Modifier, accent: Color? = null) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(LocalTrackerColors.current.card)
+        .padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (accent != null) {
+                Box(Modifier.size(10.dp).background(accent, CircleShape))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(value, style = MaterialTheme.typography.headlineSmall, color = color)
+        }
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsCard(
+    intervalMinutes: Int, wifiOnly: Boolean, savingInterval: Boolean, savingNetwork: Boolean,
+    onInterval: (Int) -> Unit, onWifiOnly: (Boolean) -> Unit,
+) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val rotation by animateFloatAsState(if (open) 180f else 0f, label = "settings-arrow")
+    val scheme = MaterialTheme.colorScheme
+    Card(colors = CardDefaults.cardColors(containerColor = LocalTrackerColors.current.card),
+        shape = RoundedCornerShape(20.dp)) {
+        Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_tune), contentDescription = null, tint = scheme.primary)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Einstellungen", style = MaterialTheme.typography.titleSmall)
+                Text("${intervalSummary(intervalMinutes)} · ${if (wifiOnly) "nur WLAN" else "WLAN + mobil"}",
+                    style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            }
+            Icon(painterResource(R.drawable.ic_expand_more), modifier = Modifier.rotate(rotation),
+                contentDescription = if (open) "Einstellungen schließen" else "Einstellungen öffnen")
+        }
+        AnimatedVisibility(open) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                HorizontalDivider(color = scheme.outlineVariant)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Prüfintervall", style = MaterialTheme.typography.labelLarge)
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        ScheduleSettings.OPTIONS.forEachIndexed { index, minutes ->
+                            SegmentedButton(
+                                selected = intervalMinutes == minutes, enabled = !savingInterval,
+                                onClick = { onInterval(minutes) }, icon = {}, colors = segmentColors(),
+                                shape = SegmentedButtonDefaults.itemShape(index, ScheduleSettings.OPTIONS.size),
+                            ) { Text(intervalLabel(minutes), maxLines = 1) }
+                        }
+                    }
+                    Text("Längere Intervalle sparen Akku und Daten, melden Restocks aber später.",
+                        style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Nur WLAN", style = MaterialTheme.typography.labelLarge)
+                        Text(if (wifiOnly) "Ohne WLAN warten alle Abfragen. VPN wird nicht verwendet."
+                            else "Prüfungen und Variantenliste auch über mobile Daten.",
+                            style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(checked = wifiOnly, onCheckedChange = onWifiOnly, enabled = !savingNetwork,
+                        modifier = Modifier.semantics { contentDescription = "Nur WLAN" })
+                }
+                Text("Android kann Prüfungen im Standby verzögern. Auswahl und Verlauf bleiben lokal auf diesem Gerät.",
+                    style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
@@ -255,239 +343,321 @@ private fun NotificationNotice(onGranted: () -> Unit) {
         lifecycle.lifecycle.addObserver(observer)
         onDispose { lifecycle.lifecycle.removeObserver(observer) }
     }
-    if (!enabled) Card(colors = CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.secondaryContainer
+    if (!enabled) Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(
+        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
     )) {
-        Column(Modifier.padding(16.dp)) {
-            Text("Benachrichtigungen sind ausgeschaltet", fontWeight = FontWeight.Bold)
-            Text("Tracking funktioniert weiter, aber Android zeigt keine Verfügbarkeitsmeldung.",
-                style = MaterialTheme.typography.bodySmall)
-            Row {
-                if (Build.VERSION.SDK_INT >= 33) TextButton(onClick = {
-                    permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }) { Text("Erlauben") }
-                TextButton(onClick = {
-                    context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-                }) { Text("Einstellungen") }
+        Row(Modifier.padding(start = 16.dp, top = 14.dp, end = 8.dp, bottom = 6.dp)) {
+            Icon(painterResource(R.drawable.ic_notifications_off), contentDescription = null)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Benachrichtigungen aus", style = MaterialTheme.typography.titleSmall)
+                Text("Tracking läuft weiter, aber Restocks werden nicht gemeldet.",
+                    style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.offset(x = (-12).dp)) {
+                    if (Build.VERSION.SDK_INT >= 33) TextButton(onClick = {
+                        permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }) { Text("Erlauben") }
+                    TextButton(onClick = {
+                        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                    }) { Text("Einstellungen") }
+                }
             }
         }
     }
 }
 
+@Composable
+private fun EmptyState(onAdd: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = LocalTrackerColors.current.card),
+        shape = RoundedCornerShape(24.dp)) {
+        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.offset(x = 21.dp)) {
+                listOf(0x00AE42, 0xFF8E16, 0x0090DA, 0xE24585).forEachIndexed { index, color ->
+                    ColorSwatch(Swatch(listOf(color)), Modifier.offset(x = (-14 * index).dp), size = 48.dp)
+                }
+            }
+            Text("Keinen Restock verpassen", style = MaterialTheme.typography.titleLarge)
+            Text("Wähle Filament, Farbe und Spule oder Nachfüllung. Sobald die Variante verfügbar ist, " +
+                "bekommst du eine Benachrichtigung.", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center)
+            Button(onClick = onAdd) { Text("Erstes Filament auswählen") }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(product: String, group: List<Watch>) {
+    val available = group.count { it.state() == StockState.AVAILABLE }
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 10.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(product, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground)
+        Text(if (available > 0) "$available von ${group.size} verfügbar" else "${group.size} Farben",
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WatchCard(
     watch: Watch, intervalMinutes: Int,
     onToggle: (Boolean) -> Unit, onRemove: () -> Unit, onShop: () -> Unit,
 ) {
-    var days by rememberSaveable(watch.id) { mutableStateOf(7) }
+    var expanded by rememberSaveable(watch.id) { mutableStateOf(false) }
+    var days by rememberSaveable(watch.id + "-days") { mutableIntStateOf(7) }
+    val label = remember(watch.label) { parseLabel(watch.label) }
+    val state = watch.state()
     val latest = watch.latest
-    val status = when {
-        !watch.enabled -> "Tracking pausiert"
-        latest == null -> "Erste Prüfung steht aus"
-        latest.error != null -> "Prüfung fehlgeschlagen"
-        latest.available == true -> "Verfügbar"
-        else -> "Ausverkauft"
-    }
-    val statusColor = when {
-        !watch.enabled -> MaterialTheme.colorScheme.onSurfaceVariant
-        latest?.error != null -> MaterialTheme.colorScheme.error
-        latest?.available == true -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(watch.product, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(watch.label, style = MaterialTheme.typography.bodyMedium)
-                }
-                Spacer(Modifier.width(8.dp))
-                Switch(checked = watch.enabled, onCheckedChange = onToggle,
-                    modifier = Modifier.semantics { contentDescription = "Tracking für ${watch.product}, ${watch.label}" })
+    val scheme = MaterialTheme.colorScheme
+    Card(onClick = { expanded = !expanded }, shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = LocalTrackerColors.current.card)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            ColorSwatch(watch.swatch, size = 42.dp, dimmed = !watch.enabled)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(label.color, style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    color = if (watch.enabled) scheme.onSurface else scheme.onSurfaceVariant)
+                Text(listOfNotNull(label.code, label.details.ifEmpty { null }).joinToString(" · ")
+                    .ifEmpty { watch.product }, style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(status, color = statusColor, fontWeight = FontWeight.Bold)
-            latest?.let {
-                Text("Letzte Prüfung: ${formatTime(it.time)}", style = MaterialTheme.typography.labelSmall)
-                if (it.error != null) Text(it.error, color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall)
-                else if (it.available == true) Text(
-                    it.quantity?.let { quantity -> "Shop-Menge / Kauflimit: $quantity Stück" }
-                        ?: "Verfügbar, aber keine verlässliche Mengenangabe",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(1 to "24 h", 7 to "7 Tage", 30 to "30 Tage").forEach { (value, label) ->
-                    FilterChip(selected = days == value, onClick = { days = value }, label = { Text(label) })
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                StatusPill(state)
+                val quantity = latest?.quantity
+                if (state == StockState.AVAILABLE && quantity != null) {
+                    Text("$quantity Stk.", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                 }
             }
-            HistoryChart(watch.samples, days, intervalMinutes)
-            Text("Gemeldete Shop-Menge, kein garantierter Lagerbestand. Kauflimits können die Werte " +
-                "begrenzen. Lücken = keine Messung, Fehler oder unbekannte Menge.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = onShop) { Text("Im Shop ansehen") }
-                TextButton(onClick = onRemove) { Text("Entfernen") }
+        }
+        AnimatedVisibility(expanded) {
+            Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                HorizontalDivider(color = scheme.outlineVariant)
+                val ranges = listOf(1 to "24 Std", 7 to "7 Tage", 30 to "30 Tage")
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(36.dp)) {
+                    ranges.forEachIndexed { index, (value, text) ->
+                        SegmentedButton(selected = days == value, onClick = { days = value }, icon = {},
+                            colors = segmentColors(),
+                            shape = SegmentedButtonDefaults.itemShape(index, ranges.size)) {
+                            Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        }
+                    }
+                }
+                HistoryChart(watch.samples, days, intervalMinutes)
+                val start = System.currentTimeMillis() - days * 24L * 60 * 60 * 1000
+                val visible = watch.samples.filter { it.time >= start }
+                Text(buildString {
+                    append(latest?.let { "Geprüft ${relativeTime(it.time)}" } ?: "Noch nicht geprüft")
+                    if (visible.any { it.available != null }) append(" · ${visible.count { it.available == true }} von " +
+                        "${visible.count { it.available != null }} Prüfungen verfügbar")
+                }, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                latest?.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.error) }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(scheme.surfaceContainer)
+                    .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Tracking", style = MaterialTheme.typography.labelLarge)
+                        Text(if (watch.enabled) "Aktiv · ${intervalSummary(intervalMinutes).replaceFirstChar { it.lowercase() }}"
+                            else "Pausiert · Verlauf bleibt erhalten",
+                            style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                    }
+                    Switch(checked = watch.enabled, onCheckedChange = onToggle,
+                        modifier = Modifier.semantics {
+                            contentDescription = "Tracking für ${watch.product}, ${watch.label}"
+                        })
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    FilledTonalButton(onClick = onShop, Modifier.weight(1f, fill = false),
+                        contentPadding = PaddingValues(horizontal = 16.dp)) {
+                        Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = null,
+                            Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Im Shop ansehen", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    IconButton(onClick = onRemove) {
+                        Icon(painterResource(R.drawable.ic_delete), contentDescription = "Entfernen", tint = scheme.error)
+                    }
+                }
             }
         }
     }
-}
-
-@Composable
-private fun HistoryChart(samples: List<Sample>, days: Int, intervalMinutes: Int) {
-    val maxGap = 2L * intervalMinutes * 60 * 1000
-    val end = System.currentTimeMillis()
-    val start = end - days * 24L * 60 * 60 * 1000
-    val visible = samples.filter { it.time in start..end }
-    val quantities = visible.mapNotNull { it.quantity }
-    val max = (quantities.maxOrNull() ?: 1).coerceAtLeast(1)
-    val color = MaterialTheme.colorScheme.primary
-    val grid = MaterialTheme.colorScheme.outlineVariant
-    if (visible.isEmpty()) {
-        Text("Noch keine Messungen in diesem Zeitraum.", Modifier.padding(vertical = 20.dp))
-        return
-    }
-    Text("Shop-Menge (Stück)  /  0 bis $max", style = MaterialTheme.typography.labelSmall)
-    Canvas(Modifier.fillMaxWidth().height(120.dp).semantics {
-        contentDescription = "Mengenverlauf: ${visible.size} Messungen, " +
-            "${visible.count { it.available == true }} verfügbar, " +
-            "${visible.count { it.available == false }} ausverkauft, " +
-            "${visible.count { it.available == null }} fehlgeschlagen. Höchste Shop-Menge $max."
-    }) {
-        val inset = 5.dp.toPx()
-        val chartHeight = size.height - 2 * inset
-        fun point(sample: Sample, quantity: Int): Offset = Offset(
-            inset + ((sample.time - start).toDouble() / (end - start) * (size.width - 2 * inset)).toFloat(),
-            size.height - inset - (quantity.toFloat() / max * chartHeight)
-        )
-        for (fraction in listOf(0f, 0.5f, 1f)) {
-            val y = inset + fraction * chartHeight
-            drawLine(grid, Offset(inset, y), Offset(size.width - inset, y), 1.dp.toPx())
-        }
-        visible.forEachIndexed { index, sample ->
-            val quantity = sample.quantity ?: return@forEachIndexed
-            val position = point(sample, quantity)
-            val previous = visible.getOrNull(index - 1)
-            // Do not interpolate across failures, pauses or long Android scheduling delays.
-            if (previous?.quantity != null && sample.time - previous.time <= maxGap) {
-                val old = point(previous, previous.quantity)
-                drawLine(color, old, Offset(position.x, old.y), 2.dp.toPx())
-                drawLine(color, Offset(position.x, old.y), position, 2.dp.toPx())
-            }
-            drawCircle(color, 2.5.dp.toPx(), position)
-        }
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(formatTime(start), style = MaterialTheme.typography.labelSmall)
-        Text(formatTime(end), style = MaterialTheme.typography.labelSmall)
-    }
-    Text("${visible.count { it.available == true }} von ${visible.count { it.available != null }} " +
-        "erfolgreichen Prüfungen verfügbar", style = MaterialTheme.typography.labelSmall)
 }
 
 @Composable
 private fun Picker(model: TrackerViewModel, watches: List<Watch>, onDismiss: () -> Unit) {
     val variants by model.variants.collectAsStateWithLifecycle()
     val loading by model.loading.collectAsStateWithLifecycle()
+    val swatches by model.swatches.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("pla-palette") }
     var query by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var saving by remember { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
     LaunchedEffect(variants) {
         selected = watches.filter { it.enabled }.map { it.id }.toSet()
         query = ""
     }
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.safeDrawingPadding().imePadding().padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Filament auswählen", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item {
-                        Text("EU-Produktlink einfügen oder eine Materialart laden. Anschließend Varianten markieren.",
-                            style = MaterialTheme.typography.bodySmall)
+    val load = { if (!loading && input.isNotBlank()) model.load(input) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = scheme.background) {
+            Column(Modifier.safeDrawingPadding().imePadding()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(painterResource(R.drawable.ic_close), contentDescription = "Schließen")
                     }
+                    Text("Filament auswählen", style = MaterialTheme.typography.titleLarge)
+                }
+                // Horizontal padding per item so the chip rows can scroll edge to edge.
+                val inset = Modifier.padding(horizontal = 16.dp)
+                LazyColumn(Modifier.weight(1f).testTag("picker-list"),
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(QUICK_FILAMENTS, key = { it.first }) { (material, families) ->
-                        Column {
-                            Text(material, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(material, inset, style = MaterialTheme.typography.labelLarge,
+                                color = scheme.onSurfaceVariant)
+                            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(families, key = { it.slug }) { family ->
                                     FilterChip(selected = input == family.slug, enabled = !loading, onClick = {
                                         input = family.slug
                                         model.load(family.slug)
-                                    }, label = { Text(family.name) })
+                                    }, label = { Text(family.name) }, shape = RoundedCornerShape(50))
                                 }
                             }
                         }
                     }
                     item {
-                        OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.fillMaxWidth(),
-                            label = { Text("EU-Produktlink oder Produktkennung") }, singleLine = true, enabled = !loading)
+                        OutlinedTextField(value = input, onValueChange = { input = it },
+                            modifier = inset.fillMaxWidth().padding(top = 4.dp),
+                            label = { Text("EU-Produktlink oder Produktkennung") }, singleLine = true, enabled = !loading,
+                            shape = RoundedCornerShape(14.dp),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(onGo = { load() }),
+                            trailingIcon = {
+                                IconButton(onClick = load, enabled = !loading && input.isNotBlank()) {
+                                    Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = "Varianten laden")
+                                }
+                            })
                     }
-                    item {
-                        Button(onClick = { model.load(input) }, enabled = !loading && input.isNotBlank()) {
-                            Text("Varianten laden")
-                        }
+                    if (!loading && variants.isEmpty()) item {
+                        Text("Wähle eine Filamentfamilie oder füge einen Link aus dem EU-Shop ein. " +
+                            "Anschließend die gewünschten Farben markieren.",
+                            inset.fillMaxWidth().padding(vertical = 24.dp), textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
                     }
                     if (loading) item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(24.dp))
-                            Text("  Aktuelle Shop-Daten werden geladen ...")
+                        Row(inset.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Text("Aktuelle Shop-Daten werden geladen …", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                     if (variants.isNotEmpty()) {
-                        item { Text(variants.first().product, fontWeight = FontWeight.Bold) }
                         item {
-                            OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Farbe, Farbcode, Spule oder Nachfüllung suchen") }, singleLine = true)
+                            Row(inset.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(variants.first().product, Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleMedium)
+                                Text("${variants.size} Varianten", style = MaterialTheme.typography.labelMedium,
+                                    color = scheme.onSurfaceVariant)
+                            }
+                        }
+                        if (variants.size > 6) item {
+                            OutlinedTextField(value = query, onValueChange = { query = it },
+                                modifier = inset.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp),
+                                leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+                                placeholder = { Text("Farbe, Farbcode, Spule oder Nachfüllung") })
                         }
                     }
                     items(variants.filter { it.label.contains(query, ignoreCase = true) }, key = { it.id }) { variant ->
-                        Row(Modifier.fillMaxWidth().toggleable(
-                            value = variant.id in selected, role = Role.Checkbox,
-                            onValueChange = { checked ->
-                                selected = if (checked) selected + variant.id else selected - variant.id
-                            }
-                        ).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = variant.id in selected, onCheckedChange = null)
-                            Spacer(Modifier.width(8.dp))
-                            Column {
-                                Text(variant.label, style = MaterialTheme.typography.bodyMedium)
-                                Text(if (variant.available) "Verfügbar" else "Ausverkauft",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (variant.available) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                        VariantRow(variant, variant.colorUrl?.let(swatches::get), variant.id in selected, inset) { checked ->
+                            selected = if (checked) selected + variant.id else selected - variant.id
                         }
                     }
-                    item {
-                        Text("Bei der ersten erfolgreichen Prüfung melden wir auch bereits verfügbare Varianten. " +
-                            "Danach nur bei erneuter Verfügbarkeit.", style = MaterialTheme.typography.bodySmall)
+                    if (variants.isNotEmpty()) item {
+                        Text("Bereits verfügbare Varianten werden bei der ersten Prüfung einmal gemeldet, " +
+                            "danach nur bei erneuter Verfügbarkeit.", inset.padding(top = 4.dp),
+                            style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = onDismiss) { Text("Schließen") }
-                    Button(enabled = variants.isNotEmpty() && !loading && !saving, onClick = {
-                        saving = true
-                        model.select(selected.intersect(variants.map { it.id }.toSet()),
-                            done = onDismiss, failed = { saving = false })
-                    }) { Text("Auswahl speichern") }
+                Surface(color = scheme.surfaceContainer) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        val ids = variants.map { it.id }.toSet()
+                        Text(if (variants.isEmpty()) "Filament laden" else "${selected.count { it in ids }} ausgewählt",
+                            Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                            color = scheme.onSurfaceVariant)
+                        Button(enabled = variants.isNotEmpty() && !loading && !saving, onClick = {
+                            saving = true
+                            model.select(selected.intersect(ids), done = onDismiss, failed = { saving = false })
+                        }) { Text("Auswahl speichern") }
+                    }
                 }
             }
         }
     }
 }
 
+@Composable
+private fun VariantRow(
+    variant: ShopVariant, swatch: Swatch?, checked: Boolean, modifier: Modifier, onChange: (Boolean) -> Unit,
+) {
+    val label = remember(variant.label) { parseLabel(variant.label) }
+    val scheme = MaterialTheme.colorScheme
+    val tracker = LocalTrackerColors.current
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+        .background(if (checked) scheme.primaryContainer else tracker.card)
+        .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange)
+        .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        ColorSwatch(swatch, size = 36.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(label.color, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (checked) scheme.onPrimaryContainer else scheme.onSurface)
+                label.code?.let {
+                    Text("  $it", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant,
+                        maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val dot = if (variant.available) tracker.onAvailable else tracker.onSoldOut
+                Box(Modifier.size(7.dp).background(dot, CircleShape))
+                Spacer(Modifier.width(6.dp))
+                Text(listOf(if (variant.available) "Verfügbar" else "Ausverkauft", label.details)
+                    .filter { it.isNotEmpty() }.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(horizontal = 12.dp))
+    }
+}
+
+@Composable
+private fun segmentColors() = SegmentedButtonDefaults.colors(
+    activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+    activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    activeBorderColor = MaterialTheme.colorScheme.outline,
+    inactiveContainerColor = Color.Transparent,
+)
+
 private fun intervalLabel(minutes: Int): String =
     if (minutes % 60 == 0) "${minutes / 60} Std" else "$minutes Min"
 
-private fun intervalText(minutes: Int): String = when {
-    minutes == 60 -> "jede Stunde"
-    minutes % 60 == 0 -> "alle ${minutes / 60} Stunden"
-    else -> "alle $minutes Minuten"
+private fun intervalSummary(minutes: Int): String = when {
+    minutes == 60 -> "Stündlich"
+    minutes % 60 == 0 -> "Alle ${minutes / 60} Std"
+    else -> "Alle $minutes Min"
 }
-
-private fun formatTime(time: Long): String = DateTimeFormatter.ofPattern("dd.MM. HH:mm", Locale.GERMAN)
-    .withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(time))

@@ -29,6 +29,9 @@ import androidx.work.WorkerParameters
 import de.filamenttracker.data.Sample
 import de.filamenttracker.data.ShopClient
 import de.filamenttracker.data.ShopRequestCancelledException
+import de.filamenttracker.data.ShopVariant
+import de.filamenttracker.data.Swatch
+import de.filamenttracker.data.SwatchLoader
 import de.filamenttracker.data.TrackerStore
 import de.filamenttracker.data.Watch
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +53,8 @@ class TrackerApplication : Application(), Configuration.Provider {
     val scheduleSettings by lazy { ScheduleSettings(this) }
     private val networkPolicy by lazy { WifiNetworkPolicy(this, networkSettings) }
     val shop by lazy { ShopClient(networkPolicy::clientForRequest) }
-    val engine by lazy { TrackingEngine(store, shop, StockNotifications(this)) }
+    val swatches by lazy { SwatchLoader(shop) }
+    val engine by lazy { TrackingEngine(store, shop, StockNotifications(this), swatches::load) }
 
     override fun onCreate() {
         super.onCreate()
@@ -152,8 +156,11 @@ class TrackingEngine(
     private val store: TrackerStore,
     private val shop: ShopClient,
     private val notifications: StockNotifications,
+    private val loadSwatch: (String) -> Swatch? = { null },
 ) {
     private val mutex = Mutex()
+    // Avoids re-downloading undecodable images on every check; retried after the next process start.
+    private val failedSwatches = mutableSetOf<String>()
     private val mutableChecking = MutableStateFlow(false)
     val checking = mutableChecking.asStateFlow()
 
@@ -166,8 +173,9 @@ class TrackingEngine(
                 val groups = store.watches.value.filter { it.enabled }.groupBy { it.slug }
                 for ((slug, watches) in groups) {
                     currentCoroutineContext().ensureActive()
+                    var variants = emptyMap<String, ShopVariant>()
                     val samples = try {
-                        val variants = shop.load(slug).associateBy { it.id }
+                        variants = shop.load(slug).associateBy { it.id }
                         currentCoroutineContext().ensureActive()
                         val now = System.currentTimeMillis()
                         watches.associate { watch ->
@@ -195,12 +203,27 @@ class TrackingEngine(
                             null -> Unit
                         }
                     }
+                    fillMissingSwatches(watches, variants)
                 }
                 groups.isNotEmpty()
             } finally {
                 mutableChecking.value = false
             }
         }
+    }
+
+    /** One-time color lookup for watches added before swatches existed. */
+    private suspend fun fillMissingSwatches(watches: List<Watch>, variants: Map<String, ShopVariant>) {
+        val urls = watches.filter { it.swatch == null }
+            .mapNotNull { watch -> variants[watch.id]?.colorUrl?.let { watch.id to it } }
+            .filter { (_, url) -> url !in failedSwatches }
+        if (urls.isEmpty()) return
+        val loaded = mutableMapOf<String, Swatch?>()
+        for ((_, url) in urls) {
+            currentCoroutineContext().ensureActive()
+            if (url !in loaded) loaded[url] = loadSwatch(url).also { if (it == null) failedSwatches += url }
+        }
+        store.setSwatches(urls.mapNotNull { (id, url) -> loaded[url]?.let { id to it } }.toMap())
     }
 }
 

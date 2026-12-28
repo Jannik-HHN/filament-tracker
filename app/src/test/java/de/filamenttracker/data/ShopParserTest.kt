@@ -16,8 +16,8 @@ class ShopParserTest {
             1:{"name":"Test PLA","seoCode":"test-pla","isFilament":true,"productSkuList":"${'$'}2"}
             2:["${'$'}3","${'$'}5"]
             3:{"id":"123","isSoldOut":$soldOut,"quantityLimitValue":$limit,"maximum":$maximum,"productSkuPropertyList":"${'$'}4"}
-            4:[{"propertyValue":"Cyan"},{"propertyValue":"Spule"},{"propertyValue":"1 kg"}]
-            5:{"id":"456","isSoldOut":true,"maximum":1000,"productSkuPropertyList":[{"propertyValue":"Cyan / Refill"}]}
+            4:[{"propertyValue":"Cyan","colorUrl":"https://store.bblcdn.eu/s8/cyan.png"},{"propertyValue":"Spule","colorUrl":null},{"propertyValue":"1 kg"}]
+            5:{"id":"456","isSoldOut":true,"maximum":1000,"productSkuPropertyList":[{"propertyValue":"Cyan / Refill","colorUrl":"https://evil.test/cyan.png"}]}
         """.trimIndent()
         val split = stream.length / 2
         return listOf(stream.take(split), stream.drop(split)).joinToString("") {
@@ -33,6 +33,8 @@ class ShopParserTest {
         assertEquals(20, variants[0].quantity)
         assertFalse(variants[1].available)
         assertEquals(0, variants[1].quantity)
+        assertEquals("https://store.bblcdn.eu/s8/cyan.png", variants[0].colorUrl)
+        assertNull("Color images from other hosts are ignored", variants[1].colorUrl)
     }
 
     @Test fun `never turns missing or anomalous quantities into stock`() {

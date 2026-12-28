@@ -6,6 +6,8 @@ Android 8.0 oder neuer; kein Konto, kein Server und keine Firebase-Konfiguration
 ## Funktionen
 
 - Filamentfamilie laden, dann konkrete Farbe, Spule/Nachfüllung und Größe auswählen.
+  Jede Variante zeigt ein Farbsymbol aus dem Farbmuster des Shops (einfarbig,
+  zweifarbig oder als Verlauf).
   Schnellauswahl, nach Material gruppiert, für alle einzeln erhältlichen Filamente des EU-Shops:
   - **PLA:** Basic, Matte, Palette, Pure, Basic Gradient, Silk+, Silk Multi-Color, Translucent,
     Tough+, Sparkle, Metal, Marble, Galaxy, Glow, Wood, Aero, PLA-CF
@@ -15,25 +17,33 @@ Android 8.0 oder neuer; kein Konto, kein Server und keine Firebase-Konfiguration
   Mehrfach-Packs, Bundles, Testsets und Mystery-Boxen sind bewusst nicht enthalten.
   Weitere Filamente über ihren EU-Produktlink hinzufügen.
 - WorkManager plant Hintergrundprüfungen standardmäßig alle **20 Minuten**, nur mit
-  Internetverbindung. Auf der Startseite einstellbar: 20 Min, 30 Min, 1 Std oder 2 Std.
+  Internetverbindung. In den Einstellungen auf der Startseite wählbar: 20 Min, 30 Min, 1 Std oder 2 Std.
   Die Wahl bleibt gespeichert und aktualisiert den bestehenden Auftrag, ohne einen zweiten anzulegen.
   Mehrere ausgewählte Varianten derselben Produktfamilie teilen sich einen Seitenabruf.
 - Lokale Android-Benachrichtigung bei erstmalig festgestellter Verfügbarkeit und bei
   jedem späteren Wechsel von ausverkauft zu verfügbar. Kein Alarm bei jeder Messung.
   Antippen öffnet die konkrete Variante im EU-Shop.
+- Kompakte Übersicht nach Produkt gruppiert: Farbsymbol, Farbname, Status (Verfügbar,
+  Ausverkauft, Fehler, Pausiert) und gemeldete Shop-Menge. Antippen klappt Verlauf und Aktionen auf.
 - Lokaler SQLite-Verlauf für 30 Tage, Diagramme für 24 Stunden, 7 oder 30 Tage.
 - Tracking pausieren und wieder aktivieren, ohne den Verlauf zu verlieren.
   Entfernen löscht auch die Historie (nach Rückfrage).
 - Manuelle Prüfung, sichtbare Abruffehler und Hinweis auf fehlende Benachrichtigungsrechte.
-- Gespeicherter Schalter **Nur WLAN** auf der Startseite: gilt für Hintergrundprüfungen,
-  manuelle Prüfungen und das Laden der Filamentauswahl.
+- Gespeicherter Schalter **Nur WLAN** in den Einstellungen: gilt für Hintergrundprüfungen,
+  manuelle Prüfungen, das Laden der Filamentauswahl und der Farbmuster.
+- Helles und dunkles Design mit eigenen, kontrastreichen Farben (folgt der Systemeinstellung).
 
 ## Datenverbrauch und WLAN
 
 Die App lädt pro Produktfamilie eine HTML-Antwort inklusive Variantendaten,
-aber keine Bilder, Skriptdateien oder Stylesheets. Alle ausgewählten Farben und
+aber keine Skriptdateien oder Stylesheets. Alle ausgewählten Farben und
 Spulenvarianten derselben Familie werden mit diesem einen Abruf geprüft.
 OkHttp verwendet automatisch gzip-Komprimierung.
+
+Farbmuster-Bilder (nur von `*.bblcdn.eu`, meist unter 1 KB, Verläufe bis ca. 150 KB)
+werden nur beim Laden der Variantenliste abgerufen und als wenige Farbwerte lokal
+gespeichert. Für Filamente, die vor dieser Funktion ausgewählt wurden, holt die nächste
+Prüfung das Farbmuster einmalig nach. Regelmäßige Prüfungen laden danach keine Bilder.
 
 Beispielmessung am 28.12.2026 mit den App-Headern und `Accept-Encoding: gzip`
 (dezimal: 1 KB = 1.000 Bytes, 1 MB = 1.000.000 Bytes):
@@ -171,6 +181,8 @@ Fehlerfälle, Auswahl, persistente Historie, Benachrichtigungsübergänge,
 Android-13-Berechtigungen, den tatsächlich geplanten 20-Minuten-Auftrag, das
 gespeicherte, einstellbare Prüfintervall, das Abbestellen der Hintergrundprüfung ohne
 aktive Filamente, gebündeltes Speichern sowie Datenbank-Up-/Downgrades ohne Absturz.
+Farbmuster-Tests prüfen ein-, mehrfarbige und Verlaufsmuster, Transparenz, die
+Speicherung sowie die Migration bestehender Datenbanken (Schema 1 → 2) ohne Datenverlust.
 Compose-UI-Tests prüfen App-Start, Auswahl auf normalen und kleinen Displays
 sowie das Pausieren von Tracking und den gespeicherten WLAN-Schalter.
 Netzwerktests prüfen Mobilfunk-/VPN-Sperre, getaktetes WLAN, Android 8,

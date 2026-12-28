@@ -75,15 +75,19 @@ object ShopParser {
                 if (!soldOut.isJsonPrimitive || !soldOut.asJsonPrimitive.isBoolean) {
                     throw ShopDataException("Verfügbarkeitsstatus fehlt.")
                 }
-                val label = resolve(sku["productSkuPropertyList"]).asJsonArray.joinToString(" / ") {
-                    resolve(resolve(it).asJsonObject["propertyValue"]).asString
-                }
+                val properties = resolve(sku["productSkuPropertyList"]).asJsonArray.map { resolve(it).asJsonObject }
+                val label = properties.joinToString(" / ") { resolve(it["propertyValue"]).asString }
                 if (label.isBlank()) throw ShopDataException("Variantenbezeichnung fehlt.")
+                // Cosmetic only: a missing or odd color image must never fail the stock check.
+                val colorUrl = properties.firstNotNullOfOrNull { property ->
+                    property["colorUrl"]?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+                        ?.takeIf { isSwatchUrl(it) }
+                }
                 val available = !soldOut.asBoolean
                 // A present limit wins even when anomalous (e.g. negative when oversold); never fall back to maximum then.
                 val limit = quantity(sku, "quantityLimitValue") ?: quantity(sku, "maximum")
                 ShopVariant(id, slug, name, label, available,
-                    if (!available) 0 else limit?.takeIf { it in 1..99998 })
+                    if (!available) 0 else limit?.takeIf { it in 1..99998 }, colorUrl)
             }
             if (variants.isEmpty() || variants.distinctBy { it.id }.size != variants.size) {
                 throw ShopDataException("Keine eindeutigen Filamentvarianten gefunden.")
@@ -97,6 +101,14 @@ object ShopParser {
             throw ShopDataException("Die Shop-Daten haben ein unbekanntes Format.", e)
         }
     }
+
+    fun isSwatchUrl(url: String): Boolean {
+        val parsed = url.toHttpUrlOrNull() ?: return false
+        return parsed.scheme == "https" && parsed.port == 443 && parsed.username.isEmpty() &&
+            parsed.password.isEmpty() && (parsed.host == SWATCH_HOST || parsed.host.endsWith(".$SWATCH_HOST"))
+    }
+
+    private const val SWATCH_HOST = "bblcdn.eu"
 
     private fun quantity(sku: JsonObject, key: String): Int? {
         val value = sku[key]?.takeUnless { it.isJsonNull } ?: return null
@@ -124,8 +136,19 @@ class ShopClient(private val clientForRequest: (OkHttpClient) -> OkHttpClient = 
 
     fun load(input: String): List<ShopVariant> {
         val slug = ShopParser.slug(input)
+        val bytes = fetch("https://eu.store.bambulab.com/de/products/$slug?skr=yes", 8L * 1024 * 1024)
+        return ShopParser.parse(String(bytes, Charsets.UTF_8), slug)
+    }
+
+    /** Downloads a color swatch image; restricted to the shop's CDN. */
+    fun download(url: String, maxBytes: Long): ByteArray {
+        if (!ShopParser.isSwatchUrl(url)) throw ShopDataException("Unerwartete Bildadresse.")
+        return fetch(url, maxBytes)
+    }
+
+    private fun fetch(url: String, maxBytes: Long): ByteArray {
         val request = Request.Builder()
-            .url("https://eu.store.bambulab.com/de/products/$slug?skr=yes")
+            .url(url)
             .header("User-Agent", "FilamentTracker/0.1 (Android; personal stock checker)")
             .header("Cache-Control", "no-cache, no-store")
             .build()
@@ -137,9 +160,8 @@ class ShopClient(private val clientForRequest: (OkHttpClient) -> OkHttpClient = 
                 if (!response.isSuccessful) throw IOException("EU-Shop antwortet mit HTTP ${response.code}.")
                 val body = response.body ?: throw IOException("Leere Antwort vom EU-Shop.")
                 val source = body.source()
-                val maxBytes = 8L * 1024 * 1024
                 if (source.request(maxBytes + 1)) throw IOException("Shop-Antwort ist unerwartet groß.")
-                return ShopParser.parse(source.readUtf8(), slug)
+                return source.readByteArray()
             }
         } catch (e: IOException) {
             if (call.isCanceled()) throw ShopRequestCancelledException()

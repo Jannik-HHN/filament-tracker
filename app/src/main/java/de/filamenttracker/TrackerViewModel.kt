@@ -6,11 +6,16 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.filamenttracker.data.ShopVariant
+import de.filamenttracker.data.Swatch
 import de.filamenttracker.data.Watch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
@@ -30,6 +35,10 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     val loading = mutableLoading.asStateFlow()
     private val mutableError = MutableStateFlow<String?>(null)
     val error = mutableError.asStateFlow()
+    /** Keyed by color image URL; filled in the background after variants are shown. */
+    private val mutableSwatches = MutableStateFlow<Map<String, Swatch>>(emptyMap())
+    val swatches = mutableSwatches.asStateFlow()
+    private var swatchJob: Job? = null
 
     init {
         databaseAction {
@@ -46,6 +55,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             try {
                 mutableVariants.value = withContext(Dispatchers.IO) { app.shop.load(input) }
+                loadSwatches(mutableVariants.value)
             } catch (e: IOException) {
                 Log.w("FilamentTracker", "Varianten konnten nicht geladen werden.", e)
                 mutableError.value = e.localizedMessage ?: "Shop konnte nicht geladen werden."
@@ -55,9 +65,27 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private fun loadSwatches(variants: List<ShopVariant>) {
+        swatchJob?.cancel()
+        val urls = variants.mapNotNull { it.colorUrl }.distinct().filter { it !in mutableSwatches.value }
+        if (urls.isEmpty()) return
+        val permits = Semaphore(4)
+        swatchJob = viewModelScope.launch(Dispatchers.IO) {
+            urls.forEach { url ->
+                launch {
+                    permits.withPermit {
+                        app.swatches.load(url)?.let { swatch -> mutableSwatches.update { it + (url to swatch) } }
+                    }
+                }
+            }
+        }
+    }
+
     fun select(selected: Set<String>, done: () -> Unit, failed: () -> Unit) = databaseAction(failed) {
         val variants = mutableVariants.value
-        app.store.select(variants, selected)
+        val known = mutableSwatches.value
+        app.store.select(variants, selected,
+            variants.mapNotNull { variant -> variant.colorUrl?.let(known::get)?.let { variant.id to it } }.toMap())
         variants.filter { it.id !in selected }.forEach { StockNotifications(app).cancel(it.id) }
         app.schedulePeriodic()
         refresh()

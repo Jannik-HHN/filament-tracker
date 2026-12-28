@@ -20,7 +20,7 @@ class TrackerStore(context: Context, version: Int = SCHEMA_VERSION) :
             CREATE TABLE watches (
                 id TEXT PRIMARY KEY, slug TEXT NOT NULL, product TEXT NOT NULL,
                 label TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
-                previous INTEGER, pending INTEGER NOT NULL DEFAULT 0
+                previous INTEGER, pending INTEGER NOT NULL DEFAULT 0, swatch TEXT
             )
         """.trimIndent())
         db.execSQL("""
@@ -77,20 +77,22 @@ class TrackerStore(context: Context, version: Int = SCHEMA_VERSION) :
             )
         }
         return readableDatabase.rawQuery(
-            "SELECT id, slug, product, label, enabled FROM watches ORDER BY product, label", null
+            "SELECT id, slug, product, label, enabled, swatch FROM watches ORDER BY product, label", null
         ).use { cursor ->
             buildList {
                 while (cursor.moveToNext()) {
                     val id = cursor.getString(0)
                     add(Watch(id, cursor.getString(1), cursor.getString(2),
-                        cursor.getString(3), cursor.getInt(4) == 1, history[id].orEmpty()))
+                        cursor.getString(3), cursor.getInt(4) == 1, history[id].orEmpty(),
+                        Swatch.decode(cursor.getString(5))))
                 }
             }
         }
     }
 
+    /** [swatches] is keyed by variant ID; known swatches also refresh already tracked variants. */
     @Synchronized
-    fun select(variants: List<ShopVariant>, selected: Set<String>) {
+    fun select(variants: List<ShopVariant>, selected: Set<String>, swatches: Map<String, Swatch> = emptyMap()) {
         require(variants.isNotEmpty() && variants.map { it.slug }.distinct().size == 1)
         require(selected.all { id -> variants.any { it.id == id } })
         transaction {
@@ -104,13 +106,27 @@ class TrackerStore(context: Context, version: Int = SCHEMA_VERSION) :
                         put("slug", variant.slug)
                         put("product", variant.product)
                         put("label", variant.label)
+                        put("swatch", swatches[variant.id]?.encode())
                     })
-                } else if (exists != null && exists != (variant.id in selected)) {
-                    setEnabledInternal(variant.id, variant.id in selected)
+                } else if (exists != null) {
+                    if (exists != (variant.id in selected)) setEnabledInternal(variant.id, variant.id in selected)
+                    swatches[variant.id]?.let { setSwatchInternal(variant.id, it) }
                 }
             }
         }
         reload()
+    }
+
+    @Synchronized
+    fun setSwatches(swatches: Map<String, Swatch>) {
+        if (swatches.isEmpty()) return
+        transaction { swatches.forEach { (id, swatch) -> setSwatchInternal(id, swatch) } }
+        reload()
+    }
+
+    private fun setSwatchInternal(id: String, swatch: Swatch) {
+        writableDatabase.update("watches", ContentValues().apply { put("swatch", swatch.encode()) },
+            "id=?", arrayOf(id))
     }
 
     @Synchronized
@@ -193,8 +209,10 @@ class TrackerStore(context: Context, version: Int = SCHEMA_VERSION) :
     }
 
     companion object {
-        const val SCHEMA_VERSION = 1
+        const val SCHEMA_VERSION = 2
         // Key = version to migrate from. Add an entry here whenever SCHEMA_VERSION is raised.
-        private val MIGRATIONS: Map<Int, (SQLiteDatabase) -> Unit> = emptyMap()
+        private val MIGRATIONS: Map<Int, (SQLiteDatabase) -> Unit> = mapOf(
+            1 to { db -> db.execSQL("ALTER TABLE watches ADD COLUMN swatch TEXT") },
+        )
     }
 }

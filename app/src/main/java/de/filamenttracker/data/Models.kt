@@ -7,6 +7,7 @@ data class ShopVariant(
     val label: String,
     val available: Boolean,
     val quantity: Int?,
+    val colorUrl: String? = null,
 ) {
     val shopUrl: String get() = "https://eu.store.bambulab.com/de/products/$slug?id=$id&skr=yes"
 }
@@ -25,6 +26,7 @@ data class Watch(
     val label: String,
     val enabled: Boolean,
     val samples: List<Sample>,
+    val swatch: Swatch? = null,
 ) {
     val latest: Sample? get() = samples.lastOrNull()
     val shopUrl: String get() = "https://eu.store.bambulab.com/de/products/$slug?id=$id&skr=yes"
