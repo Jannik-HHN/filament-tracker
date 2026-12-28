@@ -103,7 +103,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 app.scheduleSettings.setIntervalMinutes(minutes)
                 app.schedulePeriodic()
             } catch (e: IOException) {
-                Log.e("FilamentTracker", "Pruefintervall konnte nicht gespeichert werden.", e)
+                Log.e("FilamentTracker", "Prüfintervall konnte nicht gespeichert werden.", e)
                 mutableError.value = e.localizedMessage
             } finally {
                 mutableSavingInterval.value = false

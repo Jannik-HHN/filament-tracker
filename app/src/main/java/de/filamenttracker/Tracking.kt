@@ -64,7 +64,7 @@ class TrackerApplication : Application(), Configuration.Provider {
         val active = try {
             store.hasEnabledWatches()
         } catch (e: SQLiteException) {
-            Log.e("FilamentTracker", "Aktive Filamente konnten nicht gelesen werden; Pruefung bleibt geplant.", e)
+            Log.e("FilamentTracker", "Aktive Filamente konnten nicht gelesen werden; Prüfung bleibt geplant.", e)
             true
         }
         if (active) {
@@ -84,9 +84,9 @@ class ScheduleSettings(context: Context) {
 
     @Synchronized
     fun setIntervalMinutes(minutes: Int) {
-        require(minutes in OPTIONS) { "Nicht unterstuetztes Pruefintervall: $minutes" }
+        require(minutes in OPTIONS) { "Nicht unterstütztes Prüfintervall: $minutes" }
         if (!preferences.edit().putInt(KEY, minutes).commit()) {
-            throw IOException("Das Pruefintervall konnte nicht gespeichert werden.")
+            throw IOException("Das Prüfintervall konnte nicht gespeichert werden.")
         }
         mutableInterval.value = minutes
     }
@@ -180,7 +180,7 @@ class TrackingEngine(
                     } catch (e: ShopRequestCancelledException) {
                         throw e
                     } catch (e: IOException) {
-                        Log.w("FilamentTracker", "Pruefung fuer $slug fehlgeschlagen.", e)
+                        Log.w("FilamentTracker", "Prüfung für $slug fehlgeschlagen.", e)
                         val now = System.currentTimeMillis()
                         watches.associate {
                             it.id to Sample(now, null, null, e.localizedMessage ?: "Netzwerkfehler beim Abrufen.")
@@ -254,10 +254,10 @@ class StockWorker(context: Context, parameters: WorkerParameters) : CoroutineWor
             // Individual fetch errors are stored as gaps and retried at the next scheduled check.
             Result.success()
         } catch (e: WifiRequiredException) {
-            Log.i("FilamentTracker", "Pruefung wartet auf WLAN.", e)
+            Log.i("FilamentTracker", "Prüfung wartet auf WLAN.", e)
             Result.retry()
         } catch (e: ShopRequestCancelledException) {
-            Log.i("FilamentTracker", "Pruefung wird mit neuer Netzwerkeinstellung wiederholt.", e)
+            Log.i("FilamentTracker", "Prüfung wird mit neuer Netzwerkeinstellung wiederholt.", e)
             Result.retry()
         }
     }

@@ -99,7 +99,11 @@ class ShopParserTest {
         assertTrue(basic.size > 20)
         assertTrue(basic.any { it.available && it.quantity != null })
         assertTrue(basic.any { !it.available && it.quantity == 0 })
-        for (slug in listOf("pla-matte", "petg-matte")) assertTrue(slug, shop.load(slug).isNotEmpty())
+        val checked = setOf("pla-palette", "pla-basic-filament")
+        for (slug in QUICK_FILAMENTS.flatMap { it.second }.map { it.slug } - checked) {
+            Thread.sleep(3_000) // The shop rate-limits bursts of page requests.
+            assertTrue(slug, shop.load(slug).isNotEmpty())
+        }
         println("Live shop verified: ${palette.size} PLA Palette and ${basic.size} PLA Basic variants.")
     }
 }

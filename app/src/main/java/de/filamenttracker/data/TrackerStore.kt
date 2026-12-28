@@ -49,7 +49,7 @@ class TrackerStore(context: Context, version: Int = SCHEMA_VERSION) :
 
     // Losing local history is preferable to a crash loop on every app start.
     private fun recreate(db: SQLiteDatabase, reason: String) {
-        Log.w("FilamentTracker", "$reason Lokale Auswahl und Verlauf werden zurueckgesetzt.")
+        Log.w("FilamentTracker", "$reason Lokale Auswahl und Verlauf werden zurückgesetzt.")
         db.execSQL("DROP TABLE IF EXISTS samples")
         db.execSQL("DROP TABLE IF EXISTS watches")
         onCreate(db)

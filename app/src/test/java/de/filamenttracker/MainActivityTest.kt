@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.lifecycle.ViewModelProvider
@@ -37,9 +38,14 @@ class MainActivityTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Keinen Restock verpassen"))
         compose.onNodeWithText("Keinen Restock verpassen").assertIsDisplayed()
         compose.onNodeWithText("+ Filament").performClick()
-        compose.onNodeWithText("Filament auswaehlen").assertIsDisplayed()
+        compose.onNodeWithText("Filament auswählen").assertIsDisplayed()
         compose.onNodeWithText("EU-Produktlink oder Produktkennung").assertIsDisplayed()
-        compose.onNodeWithText("Schliessen").performClick()
+        for (material in listOf("PETG Basic", "TPU for AMS")) {
+            compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Varianten laden")))
+                .performScrollToNode(hasText(material))
+            compose.onNodeWithText(material).assertIsDisplayed()
+        }
+        compose.onNodeWithText("Schließen").performClick()
         compose.onNodeWithText("Deine Filamente").assertIsDisplayed()
     }
 
@@ -54,19 +60,19 @@ class MainActivityTest {
 
     @Test fun `interval choice persists and updates the summary`() {
         val app = compose.activity.application as TrackerApplication
-        compose.onNodeWithText("Pruefung ca. alle 20 Minuten", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Prüfung ca. alle 20 Minuten", substring = true).assertIsDisplayed()
         compose.onNodeWithText("1 Std").performClick()
         compose.waitUntil(5_000) { app.scheduleSettings.intervalMinutes.value == 60 }
         assertEquals(60, ScheduleSettings(app).intervalMinutes.value)
-        compose.onNodeWithText("Pruefung ca. jede Stunde", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Prüfung ca. jede Stunde", substring = true).assertIsDisplayed()
     }
 
     @Test
     @Config(qualifiers = "w320dp-h470dp")
     fun `picker actions remain reachable on a small screen`() {
         compose.onNodeWithText("+ Filament").performClick()
-        compose.onNodeWithText("Filament auswaehlen").assertIsDisplayed()
-        compose.onNodeWithText("Schliessen").assertIsDisplayed()
+        compose.onNodeWithText("Filament auswählen").assertIsDisplayed()
+        compose.onNodeWithText("Schließen").assertIsDisplayed()
         compose.onNodeWithText("Auswahl speichern").assertIsDisplayed()
     }
 
@@ -84,9 +90,9 @@ class MainActivityTest {
             compose.onAllNodesWithText("Test PLA").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNode(hasScrollToIndexAction())
-            .performScrollToNode(hasText("Shop-Menge / Kauflimit: 20 Stueck"))
-        compose.onNodeWithText("Shop-Menge / Kauflimit: 20 Stueck").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("Tracking fuer Test PLA, Cyan / Spule")
+            .performScrollToNode(hasText("Shop-Menge / Kauflimit: 20 Stück"))
+        compose.onNodeWithText("Shop-Menge / Kauflimit: 20 Stück").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Tracking für Test PLA, Cyan / Spule")
             .performScrollTo().performClick()
         compose.waitUntil(5_000) { app.store.watches.value.singleOrNull()?.enabled == false }
         compose.onNodeWithText("Tracking pausiert").assertIsDisplayed()

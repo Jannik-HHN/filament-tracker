@@ -54,8 +54,8 @@ object ShopParser {
                 if (match != null) records[match.groupValues[1]] = JsonParser.parseString(match.groupValues[2])
             }
             fun resolve(value: JsonElement?, depth: Int = 0): JsonElement {
-                if (value == null || value.isJsonNull) throw ShopDataException("Unvollstaendige Shop-Daten.")
-                if (depth > 10) throw ShopDataException("Ungueltige Referenzen in Shop-Daten.")
+                if (value == null || value.isJsonNull) throw ShopDataException("Unvollständige Shop-Daten.")
+                if (depth > 10) throw ShopDataException("Ungültige Referenzen in Shop-Daten.")
                 if (value.isJsonPrimitive && value.asJsonPrimitive.isString &&
                     value.asString.matches(REFERENCE)
                 ) return resolve(records[value.asString.drop(1)], depth + 1)
@@ -65,15 +65,15 @@ object ShopParser {
                 .firstOrNull {
                     it["seoCode"]?.let { code -> code.isJsonPrimitive && code.asString == slug } == true &&
                         it.has("productSkuList") && it["isFilament"]?.asBoolean == true
-                } ?: throw ShopDataException("Keine Filamentdaten gefunden. Die Shop-Struktur hat sich eventuell geaendert.")
+                } ?: throw ShopDataException("Keine Filamentdaten gefunden. Die Shop-Struktur hat sich eventuell geändert.")
             val name = resolve(product["name"]).asString
             val variants = resolve(product["productSkuList"]).asJsonArray.map { element ->
                 val sku = resolve(element).asJsonObject
                 val id = resolve(sku["id"]).asString
-                if (!id.matches(NUMERIC_ID)) throw ShopDataException("Ungueltige Varianten-ID.")
+                if (!id.matches(NUMERIC_ID)) throw ShopDataException("Ungültige Varianten-ID.")
                 val soldOut = resolve(sku["isSoldOut"])
                 if (!soldOut.isJsonPrimitive || !soldOut.asJsonPrimitive.isBoolean) {
-                    throw ShopDataException("Verfuegbarkeitsstatus fehlt.")
+                    throw ShopDataException("Verfügbarkeitsstatus fehlt.")
                 }
                 val label = resolve(sku["productSkuPropertyList"]).asJsonArray.joinToString(" / ") {
                     resolve(resolve(it).asJsonObject["propertyValue"]).asString
@@ -100,11 +100,11 @@ object ShopParser {
 
     private fun quantity(sku: JsonObject, key: String): Int? {
         val value = sku[key]?.takeUnless { it.isJsonNull } ?: return null
-        return value.asString.toIntOrNull() ?: throw ShopDataException("Ungueltige Mengenangabe im Shop.")
+        return value.asString.toIntOrNull() ?: throw ShopDataException("Ungültige Mengenangabe im Shop.")
     }
 }
 
-class ShopRequestCancelledException : IOException("Netzwerkeinstellung geaendert. Bitte erneut laden.")
+class ShopRequestCancelledException : IOException("Netzwerkeinstellung geändert. Bitte erneut laden.")
 
 class ShopClient(private val clientForRequest: (OkHttpClient) -> OkHttpClient = { it }) {
     private val calls = mutableSetOf<Call>()
@@ -138,7 +138,7 @@ class ShopClient(private val clientForRequest: (OkHttpClient) -> OkHttpClient = 
                 val body = response.body ?: throw IOException("Leere Antwort vom EU-Shop.")
                 val source = body.source()
                 val maxBytes = 8L * 1024 * 1024
-                if (source.request(maxBytes + 1)) throw IOException("Shop-Antwort ist unerwartet gross.")
+                if (source.request(maxBytes + 1)) throw IOException("Shop-Antwort ist unerwartet groß.")
                 return ShopParser.parse(source.readUtf8(), slug)
             }
         } catch (e: IOException) {

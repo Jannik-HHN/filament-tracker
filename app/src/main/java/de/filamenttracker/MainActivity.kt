@@ -75,6 +75,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.filamenttracker.data.QUICK_FILAMENTS
 import de.filamenttracker.data.Sample
 import de.filamenttracker.data.Watch
 import java.time.Instant
@@ -120,7 +121,7 @@ private fun TrackerScreen() {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: ActivityNotFoundException) {
-            linkError = "Kein Browser installiert. Bitte einen Browser zum Oeffnen des Shops installieren."
+            linkError = "Kein Browser installiert. Bitte einen Browser zum Öffnen des Shops installieren."
         }
     }
     LaunchedEffect(checking) { if (checking) queued = false }
@@ -135,7 +136,7 @@ private fun TrackerScreen() {
                 TextButton(enabled = !checking && !queued && watches.any { it.enabled }, onClick = {
                     model.refresh()
                     queued = true
-                }) { Text("Pruefen") }
+                }) { Text("Prüfen") }
             })
         },
         floatingActionButton = {
@@ -150,17 +151,17 @@ private fun TrackerScreen() {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Deine Filamente", style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold)
-                    Text("${watches.count { it.enabled }} aktiv  /  Pruefung ca. ${intervalText(intervalMinutes)}",
+                    Text("${watches.count { it.enabled }} aktiv  /  Prüfung ca. ${intervalText(intervalMinutes)}",
                         color = MaterialTheme.colorScheme.primary)
-                    Text("Android kann Pruefungen im Standby verzoegern. " +
-                        "Verlauf und Auswahl bleiben lokal auf diesem Geraet.",
+                    Text("Android kann Prüfungen im Standby verzögern. " +
+                        "Verlauf und Auswahl bleiben lokal auf diesem Gerät.",
                         style = MaterialTheme.typography.bodySmall)
                     if (checking) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text("EU-Shop wird geprueft ...")
+                        Text("EU-Shop wird geprüft ...")
                     } else if (queued) {
-                        Text(if (wifiOnly) "Pruefung eingeplant. Wartet ggf. auf WLAN oder Android."
-                            else "Pruefung eingeplant. Wartet ggf. auf Internet oder Android.")
+                        Text(if (wifiOnly) "Prüfung eingeplant. Wartet ggf. auf WLAN oder Android."
+                            else "Prüfung eingeplant. Wartet ggf. auf Internet oder Android.")
                     }
                 }
             }
@@ -174,8 +175,8 @@ private fun TrackerScreen() {
                                 modifier = Modifier.semantics { contentDescription = "Nur WLAN" })
                         }
                         Text(if (wifiOnly)
-                            "Alle App-Abfragen nur ueber WLAN. Ohne WLAN warten die Pruefungen. VPN wird nicht verwendet."
-                        else "WLAN und mobile Daten erlaubt. Gilt fuer Pruefungen und das Laden von Varianten.",
+                            "Alle App-Abfragen nur über WLAN. Ohne WLAN warten die Prüfungen. VPN wird nicht verwendet."
+                        else "WLAN und mobile Daten erlaubt. Gilt für Prüfungen und das Laden von Varianten.",
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -183,7 +184,7 @@ private fun TrackerScreen() {
             item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Pruefintervall", fontWeight = FontWeight.Bold)
+                        Text("Prüfintervall", fontWeight = FontWeight.Bold)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ScheduleSettings.OPTIONS.forEach { minutes ->
                                 FilterChip(selected = intervalMinutes == minutes, enabled = !savingInterval,
@@ -191,8 +192,8 @@ private fun TrackerScreen() {
                                     label = { Text(intervalLabel(minutes)) })
                             }
                         }
-                        Text("Laengere Intervalle sparen Akku und Daten, melden Restocks aber spaeter. " +
-                            "Android kann Pruefungen zusaetzlich verzoegern.",
+                        Text("Längere Intervalle sparen Akku und Daten, melden Restocks aber später. " +
+                            "Android kann Prüfungen zusätzlich verzögern.",
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -202,9 +203,9 @@ private fun TrackerScreen() {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Keinen Restock verpassen", style = MaterialTheme.typography.titleLarge)
-                        Text("Waehle dein Filament, die Farbe und Spule oder Nachfuellung. " +
-                            "Wir melden uns, sobald die ausgewaehlte Variante verfuegbar ist.")
-                        Button(onClick = { adding = true }) { Text("Erstes Filament auswaehlen") }
+                        Text("Wähle dein Filament, die Farbe und Spule oder Nachfüllung. " +
+                            "Wir melden uns, sobald die ausgewählte Variante verfügbar ist.")
+                        Button(onClick = { adding = true }) { Text("Erstes Filament auswählen") }
                     }
                 }
             }
@@ -220,7 +221,7 @@ private fun TrackerScreen() {
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Filament entfernen?") },
-            text = { Text("${watch.product} / ${watch.label}\n\nAuch der lokale Verlauf wird geloescht. " +
+            text = { Text("${watch.product} / ${watch.label}\n\nAuch der lokale Verlauf wird gelöscht. " +
                 "Zum Behalten des Verlaufs stattdessen den Tracking-Schalter ausschalten.") },
             confirmButton = { TextButton(onClick = { model.remove(watch); deleting = null }) { Text("Entfernen") } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Abbrechen") } }
@@ -228,7 +229,7 @@ private fun TrackerScreen() {
     }
     (error ?: linkError)?.let { message ->
         AlertDialog(onDismissRequest = { model.clearError(); linkError = null },
-            title = { Text("Aktion nicht moeglich") }, text = { Text(message) },
+            title = { Text("Aktion nicht möglich") }, text = { Text(message) },
             confirmButton = { TextButton(onClick = { model.clearError(); linkError = null }) { Text("OK") } })
     }
 }
@@ -259,7 +260,7 @@ private fun NotificationNotice(onGranted: () -> Unit) {
     )) {
         Column(Modifier.padding(16.dp)) {
             Text("Benachrichtigungen sind ausgeschaltet", fontWeight = FontWeight.Bold)
-            Text("Tracking funktioniert weiter, aber Android zeigt keine Verfuegbarkeitsmeldung.",
+            Text("Tracking funktioniert weiter, aber Android zeigt keine Verfügbarkeitsmeldung.",
                 style = MaterialTheme.typography.bodySmall)
             Row {
                 if (Build.VERSION.SDK_INT >= 33) TextButton(onClick = {
@@ -283,9 +284,9 @@ private fun WatchCard(
     val latest = watch.latest
     val status = when {
         !watch.enabled -> "Tracking pausiert"
-        latest == null -> "Erste Pruefung steht aus"
-        latest.error != null -> "Pruefung fehlgeschlagen"
-        latest.available == true -> "Verfuegbar"
+        latest == null -> "Erste Prüfung steht aus"
+        latest.error != null -> "Prüfung fehlgeschlagen"
+        latest.available == true -> "Verfügbar"
         else -> "Ausverkauft"
     }
     val statusColor = when {
@@ -303,16 +304,16 @@ private fun WatchCard(
                 }
                 Spacer(Modifier.width(8.dp))
                 Switch(checked = watch.enabled, onCheckedChange = onToggle,
-                    modifier = Modifier.semantics { contentDescription = "Tracking fuer ${watch.product}, ${watch.label}" })
+                    modifier = Modifier.semantics { contentDescription = "Tracking für ${watch.product}, ${watch.label}" })
             }
             Text(status, color = statusColor, fontWeight = FontWeight.Bold)
             latest?.let {
-                Text("Letzte Pruefung: ${formatTime(it.time)}", style = MaterialTheme.typography.labelSmall)
+                Text("Letzte Prüfung: ${formatTime(it.time)}", style = MaterialTheme.typography.labelSmall)
                 if (it.error != null) Text(it.error, color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall)
                 else if (it.available == true) Text(
-                    it.quantity?.let { quantity -> "Shop-Menge / Kauflimit: $quantity Stueck" }
-                        ?: "Verfuegbar, aber keine verlaessliche Mengenangabe",
+                    it.quantity?.let { quantity -> "Shop-Menge / Kauflimit: $quantity Stück" }
+                        ?: "Verfügbar, aber keine verlässliche Mengenangabe",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -322,8 +323,8 @@ private fun WatchCard(
                 }
             }
             HistoryChart(watch.samples, days, intervalMinutes)
-            Text("Gemeldete Shop-Menge, kein garantierter Lagerbestand. Kauflimits koennen die Werte " +
-                "begrenzen. Luecken = keine Messung, Fehler oder unbekannte Menge.",
+            Text("Gemeldete Shop-Menge, kein garantierter Lagerbestand. Kauflimits können die Werte " +
+                "begrenzen. Lücken = keine Messung, Fehler oder unbekannte Menge.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = onShop) { Text("Im Shop ansehen") }
@@ -347,12 +348,12 @@ private fun HistoryChart(samples: List<Sample>, days: Int, intervalMinutes: Int)
         Text("Noch keine Messungen in diesem Zeitraum.", Modifier.padding(vertical = 20.dp))
         return
     }
-    Text("Shop-Menge (Stueck)  /  0 bis $max", style = MaterialTheme.typography.labelSmall)
+    Text("Shop-Menge (Stück)  /  0 bis $max", style = MaterialTheme.typography.labelSmall)
     Canvas(Modifier.fillMaxWidth().height(120.dp).semantics {
         contentDescription = "Mengenverlauf: ${visible.size} Messungen, " +
-            "${visible.count { it.available == true }} verfuegbar, " +
+            "${visible.count { it.available == true }} verfügbar, " +
             "${visible.count { it.available == false }} ausverkauft, " +
-            "${visible.count { it.available == null }} fehlgeschlagen. Hoechste Shop-Menge $max."
+            "${visible.count { it.available == null }} fehlgeschlagen. Höchste Shop-Menge $max."
     }) {
         val inset = 5.dp.toPx()
         val chartHeight = size.height - 2 * inset
@@ -382,7 +383,7 @@ private fun HistoryChart(samples: List<Sample>, days: Int, intervalMinutes: Int)
         Text(formatTime(end), style = MaterialTheme.typography.labelSmall)
     }
     Text("${visible.count { it.available == true }} von ${visible.count { it.available != null }} " +
-        "erfolgreichen Pruefungen verfuegbar", style = MaterialTheme.typography.labelSmall)
+        "erfolgreichen Prüfungen verfügbar", style = MaterialTheme.typography.labelSmall)
 }
 
 @Composable
@@ -402,20 +403,22 @@ private fun Picker(model: TrackerViewModel, watches: List<Watch>, onDismiss: () 
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.safeDrawingPadding().imePadding().padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Filament auswaehlen", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Filament auswählen", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
-                        Text("EU-Produktlink einfuegen oder eine Materialart laden. Anschliessend Varianten markieren.",
+                        Text("EU-Produktlink einfügen oder eine Materialart laden. Anschließend Varianten markieren.",
                             style = MaterialTheme.typography.bodySmall)
                     }
-                    item {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(listOf("PLA Palette" to "pla-palette", "PLA Basic" to "pla-basic-filament",
-                                "PLA Matte" to "pla-matte", "PETG Matte" to "petg-matte")) { (name, slug) ->
-                                FilterChip(selected = input == slug, enabled = !loading, onClick = {
-                                    input = slug
-                                    model.load(slug)
-                                }, label = { Text(name) })
+                    items(QUICK_FILAMENTS, key = { it.first }) { (material, families) ->
+                        Column {
+                            Text(material, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(families, key = { it.slug }) { family ->
+                                    FilterChip(selected = input == family.slug, enabled = !loading, onClick = {
+                                        input = family.slug
+                                        model.load(family.slug)
+                                    }, label = { Text(family.name) })
+                                }
                             }
                         }
                     }
@@ -438,7 +441,7 @@ private fun Picker(model: TrackerViewModel, watches: List<Watch>, onDismiss: () 
                         item { Text(variants.first().product, fontWeight = FontWeight.Bold) }
                         item {
                             OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Farbe, Farbcode, Spule oder Nachfuellung suchen") }, singleLine = true)
+                                label = { Text("Farbe, Farbcode, Spule oder Nachfüllung suchen") }, singleLine = true)
                         }
                     }
                     items(variants.filter { it.label.contains(query, ignoreCase = true) }, key = { it.id }) { variant ->
@@ -452,7 +455,7 @@ private fun Picker(model: TrackerViewModel, watches: List<Watch>, onDismiss: () 
                             Spacer(Modifier.width(8.dp))
                             Column {
                                 Text(variant.label, style = MaterialTheme.typography.bodyMedium)
-                                Text(if (variant.available) "Verfuegbar" else "Ausverkauft",
+                                Text(if (variant.available) "Verfügbar" else "Ausverkauft",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (variant.available) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -460,12 +463,12 @@ private fun Picker(model: TrackerViewModel, watches: List<Watch>, onDismiss: () 
                         }
                     }
                     item {
-                        Text("Bei der ersten erfolgreichen Pruefung melden wir auch bereits verfuegbare Varianten. " +
-                            "Danach nur bei erneuter Verfuegbarkeit.", style = MaterialTheme.typography.bodySmall)
+                        Text("Bei der ersten erfolgreichen Prüfung melden wir auch bereits verfügbare Varianten. " +
+                            "Danach nur bei erneuter Verfügbarkeit.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = onDismiss) { Text("Schliessen") }
+                    TextButton(onClick = onDismiss) { Text("Schließen") }
                     Button(enabled = variants.isNotEmpty() && !loading && !saving, onClick = {
                         saving = true
                         model.select(selected.intersect(variants.map { it.id }.toSet()),
