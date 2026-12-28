@@ -40,10 +40,19 @@ aber keine Skriptdateien oder Stylesheets. Alle ausgewählten Farben und
 Spulenvarianten derselben Familie werden mit diesem einen Abruf geprüft.
 OkHttp verwendet automatisch gzip-Komprimierung.
 
-Farbmuster-Bilder (nur von `*.bblcdn.eu`, meist unter 1 KB, Verläufe bis ca. 150 KB)
-werden nur beim Laden der Variantenliste abgerufen und als wenige Farbwerte lokal
-gespeichert. Für Filamente, die vor dieser Funktion ausgewählt wurden, holt die nächste
-Prüfung das Farbmuster einmalig nach. Regelmäßige Prüfungen laden danach keine Bilder.
+**Farbmuster:** Die Farbsymbole stammen aus den Farbmuster-Bildern des Shops
+(nur von `*.bblcdn.eu`, meist unter 1 KB, Verläufe bis ca. 150 KB). Gespeichert wird
+nicht das Bild, sondern nur bis zu vier daraus gelesene Farbwerte pro Filament in der
+lokalen Datenbank. Regelmäßige Prüfungen verbrauchen dadurch nicht mehr Daten:
+
+- **Filamentauswahl:** Beim Öffnen der Variantenliste werden die Farbmuster für die Anzeige
+  geladen und beim Speichern der Auswahl übernommen. Dieser Zwischenspeicher gilt nur bis
+  zum Beenden der App; nach einem Neustart lädt die Variantenliste sie erneut.
+- **Bereits getrackte Filamente ohne Farbe** (z.B. vor dieser Funktion ausgewählt):
+  Die nächste erfolgreiche Prüfung holt das Farbmuster einmalig nach.
+- **Fehler:** Lässt sich ein Farbmuster nicht laden oder auslesen, versucht die Prüfung es
+  höchstens einmal pro App-Start erneut, nicht bei jedem Intervall. Bis dahin erscheint
+  ein neutraler Platzhalter.
 
 Beispielmessung am 28.12.2026 mit den App-Headern und `Accept-Encoding: gzip`
 (dezimal: 1 KB = 1.000 Bytes, 1 MB = 1.000.000 Bytes):
