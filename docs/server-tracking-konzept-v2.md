@@ -10,9 +10,9 @@ Diese Fassung baut auf dem [ersten Entwurf](server-tracking-konzept.md) auf. Das
 
 **Ein gemeinsamer AWS-Dienst prüft den deutschen EU-Shop alle zehn Minuten.** Er speichert die Messungen unabhängig vom Handy. Android zeigt bei jedem Öffnen sofort den letzten lokalen Stand, gleicht alle ausgewählten Varianten ab und lädt fehlende Diagrammdaten nach. Das funktioniert auch dann, wenn das Handy über Nacht ausgeschaltet war. Während es ausgeschaltet ist, kann es keine Meldungen anzeigen.
 
-**Alle Filamente?** Für die 25 Familien der heutigen Schnellauswahl ist das vom Speicher her gut machbar. Eine Seite liefert alle Farben, Spulen und Größen einer Familie. Daher alle Varianten jeder abgerufenen Familie aufzeichnen. Zunächst mit den abonnierten Familien starten und nach einem Lasttest auf alle 25 erweitern. Der Vollbetrieb ist das Ziel, sofern Shop-Regeln, Abrufzeiten und AWS-Budget es erlauben. Der größte Unsicherheitsfaktor ist der regelmäßige Zugriff auf den Shop.
+**Zum Start sind 17 von 25 Familien vorgesehen** (11 PLA, 3 PETG und 3 TPU). Sie umfassten im Test 234 von 290 Varianten. Bei zehn Minuten Prüfabstand sind das 2.448 statt 3.600 Shop-Abrufe täglich. Der Admin kann jede Familie [direkt in AWS umschalten](#familien-in-aws-ein--und-ausschalten). Alle Varianten einer eingeschalteten Familie bekommen eine Historie, auch vor dem ersten Abo. Jeder Nutzer entscheidet getrennt, für welche Varianten er Meldungen möchte.
 
-**0 € pro Monat sind unter den getroffenen Annahmen realistisch.** Bei fünf Nutzern und einer mittleren Prüfdauer von 120 Sekunden wären rund 72 % des Lambda-Freikontingents verbraucht. Eine garantierte Kostensperre bietet diese Architektur nicht. Es wurden weder ein AWS-Konto geprüft noch Ressourcen angelegt oder Serienabfragen an den Shop ausgeführt. Abschnitt 7 trennt Messwerte, Annahmen und Grenzen.
+**0 € pro Monat sind unter den getroffenen Annahmen realistisch.** Im vorsichtigen Rechenbeispiel mit fünf Nutzern und einer mittleren Prüfdauer von 120 Sekunden wären rund 72 % des Lambda-Freikontingents verbraucht. Eine garantierte Kostensperre bietet diese Architektur nicht. Ein lokaler Testlauf über alle 25 Familien dauerte einschließlich Pausen 36,1 Sekunden. Die Laufzeit auf AWS ist noch offen. Es wurden weder ein AWS-Konto geprüft noch Ressourcen angelegt. Abschnitt 7 trennt Messwerte, Annahmen und Grenzen.
 
 **Vom Nutzer bestätigt**
 
@@ -23,7 +23,7 @@ Anna verfolgt beispielsweise PLA Basic Weiß und Schwarz, Ben nur Schwarz. Der S
 
 ## 2. Ausgangslage und Bewertung des ersten Plans
 
-[Tracking.kt](../app/src/main/java/de/filamenttracker/Tracking.kt) plant heute periodische Prüfungen mit 20, 30, 60 oder 120 Minuten. Die App gruppiert aktive Varianten bereits nach Produktfamilie. Bei Doze setzt Android die von WorkManager verwendeten Jobs aus. Das kleinste periodische Intervall beträgt ohnehin 15 Minuten. Ein kleineres Intervall im Einstellungsdialog würde das Problem also nicht lösen. Auch ein Server garantiert keine Push-Zustellung auf die Sekunde. Siehe [Android zu Doze](https://developer.android.com/training/monitoring-device-state/doze-standby) und [WorkManager-Intervalle](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work).
+[Tracking.kt](../app/src/main/java/de/filamenttracker/Tracking.kt) plant heute periodische Prüfungen mit 20, 30, 60 oder 120 Minuten. Die App gruppiert aktive Varianten bereits nach Produktfamilie. Pro Prüfung lädt sie nur die Familien mit mindestens einer aktiven Variante auf diesem Gerät. Das Öffnen einer Variantenliste löst heute einen separaten Abruf aus. Die 25 Einträge in der Schnellauswahl sind kein laufender Prüfauftrag. Bei Doze setzt Android die von WorkManager verwendeten Jobs aus. Das kleinste periodische Intervall beträgt ohnehin 15 Minuten. Ein kleineres Intervall im Einstellungsdialog würde das Problem also nicht lösen. Auch ein Server garantiert keine Push-Zustellung auf die Sekunde. Siehe [Android zu Doze](https://developer.android.com/training/monitoring-device-state/doze-standby) und [WorkManager-Intervalle](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work).
 
 Der erste Entwurf trifft die wesentlichen Architekturentscheidungen gut. Gemeinsames Abrufen, Kotlin-Parser, Lambda, provisioniertes DynamoDB, Cognito und FCM passen zur App. Folgende Punkte ändern sich.
 
@@ -64,14 +64,64 @@ Eine AWS-Region, vorzugsweise Frankfurt. Die drei Funktionen teilen sich ein kle
 
 ### 4.1 Umfang und Zeitplan
 
+#### Familien in AWS ein- und ausschalten
+
+Die Zahlen stammen aus dem einmaligen Abruf aller 25 Familien am 29.12.2026. **Ein** und **Aus** kennzeichnen die gewünschte Startauswahl für den künftigen Server. Die Variantenanzahl umfasst auch ausverkaufte Varianten. Eine Familie umfasst alle zugehörigen Farben, Spulen, Nachfüllungen und Größen.
+
+| Familie | Kennung in AWS | Varianten im Test | Startwert |
+|---|---|---:|---|
+| PLA Basic | `pla-basic-filament` | 43 | **Ein** |
+| PLA Matte | `pla-matte` | 31 | **Ein** |
+| PLA Palette | `pla-palette` | 5 | **Ein** |
+| PLA Pure | `pla-pure` | 10 | **Ein** |
+| PLA Basic Gradient | `pla-basic-gradient` | 8 | **Ein** |
+| PLA Silk+ | `pla-silk-upgrade` | 17 | **Ein** |
+| PLA Silk Multi-Color | `pla-silk-multi-color` | 10 | Aus |
+| PLA Translucent | `pla-translucent` | 10 | **Ein** |
+| PLA Tough+ | `pla-tough-upgrade` | 10 | Aus |
+| PLA Sparkle | `pla-sparkle` | 6 | **Ein** |
+| PLA Metal | `pla-metal` | 5 | Aus |
+| PLA Marble | `pla-marble` | 2 | **Ein** |
+| PLA Galaxy | `pla-galaxy` | 4 | Aus |
+| PLA Glow | `pla-glow` | 5 | **Ein** |
+| PLA Wood | `pla-wood` | 6 | **Ein** |
+| PLA Aero | `pla-aero` | 2 | Aus |
+| PLA-CF | `pla-cf` | 9 | Aus |
+| PETG Basic | `petg-basic` | 34 | **Ein** |
+| PETG Matte | `petg-matte` | 16 | **Ein** |
+| PETG Translucent | `petg-translucent` | 12 | **Ein** |
+| PETG-CF | `petg-cf` | 8 | Aus |
+| TPU for AMS | `tpu-for-ams` | 8 | Aus |
+| TPU 95A HF | `tpu-95a-hf` | 6 | **Ein** |
+| TPU 85A / 90A | `tpu-85a-tpu-90a` | 13 | **Ein** |
+| TPU 75A (2,85 mm) | `tpu-75a-2-85mm` | 10 | **Ein** |
+
+**Bedienung für den Admin nach der Einrichtung**
+
+1. In der [DynamoDB-Konsole](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/getting-started-step-4.html) in Frankfurt die Tracker-Tabelle öffnen und „Explore table items“ wählen. Per Query den Partitionsschlüssel `FAMILY_CONFIG` abfragen.
+2. Die gewünschte Zeile am Namen oder Sortierschlüssel erkennen, etwa `pla-glow`. Über „Edit item“ das boolesche Feld `enabled` auf `true` oder `false` setzen und speichern. Die Änderung gilt für alle Nutzer. Dafür sind weder eine neue APK noch ein Server-Deployment oder eine eigene Admin-App nötig.
+3. Der nächste planmäßige Prüflauf liest die Konfiguration konsistent ein. Ein bereits begonnener Abruf kann noch zu Ende laufen. Die App zeigt den neuen Zustand beim nächsten Sync. Nur der Betreiber darf die Konfiguration ändern. Die Schreibrechte der Serverrollen auf diese Partition über [DynamoDB-Zugriffsbedingungen](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/specifying-conditions.html) ausschließen.
+
+| Zustand | Shop und Historie | App und Benachrichtigung |
+|---|---|---|
+| Eingeschaltet | Alle zehn Minuten ein Seitenabruf, auch ohne Abos. | Nach erster gültiger Messung auswählbar. Meldungen nur für persönlich aktivierte Varianten. |
+| Ausgeschaltet | Keine regulären oder stündlichen Abrufe. Bestehende Messwerte altern gemäß Aufbewahrungsfrist aus. | In der Auswahl unter „Weitere Familien“ mit „Freigabe anfragen“. Bestehende Abos bleiben mit Hinweis „Vom Admin deaktiviert“ erhalten. Keine neuen Meldungen. |
+| Wieder eingeschaltet | Messungen ab dem nächsten Lauf fortsetzen. Die Lücke bleibt sichtbar. | Erste gültige Messung je Variante setzt den Ausgangswert ohne Push. Danach gelten die bisherigen Abos einschließlich persönlicher Pausen. |
+
+Der Prüfprozess merkt sich je Familie den zuletzt übernommenen Schalterzustand in `HEAD`. Bei einem Wechsel auf Aus die bisherige Wechsel-ID entwerten und die bestätigten Ausgangswerte für die nächste Aktivierung zurücksetzen. Nur bei Zustandswechsel schreiben. Beim Versand zusätzlich die aktuelle Freigabe prüfen und offene Aufträge ausgeschalteter Familien verwerfen. Bereits an FCM übergebene Meldungen lassen sich nicht zuverlässig zurückrufen. Ein Aus- und Einschalten zwischen zwei Prüfläufen ohne Übernahme der Pause bewirkt keine Unterbrechung der Messreihe.
+
+Unbekannte oder nicht konfigurierte Familien bleiben aus. Bei einem Lesefehler keine Shop-Abrufe starten, die letzte bekannte Konfiguration unverändert lassen und einen Betriebsfehler melden. Die Startwerte nur bei der Ersteinrichtung anlegen. Ein Update darf manuelle Einstellungen nicht überschreiben.
+
+#### Ablauf eines Prüflaufs
+
 - Startliste aus [QUICK_FILAMENTS](../app/src/main/java/de/filamenttracker/data/Models.kt) mit 17 PLA-, 4 PETG- und 4 TPU-Familien. „Alle“ bezieht sich auf diese Liste samt geprüften Ergänzungen. Es gibt keine automatische Erkennung neuer Shop-Produkte, Bundles oder regionaler Angebote.
 - [EventBridge Scheduler](https://docs.aws.amazon.com/scheduler/latest/UserGuide/schedule-types.html) mit `cron(0/10 * * * ? *)` in UTC, flexible Zeitfenster aus. AWS plant minutengenau. Der [geplante Zeitpunkt](https://docs.aws.amazon.com/scheduler/latest/UserGuide/managing-schedule-context-attributes.html) identifiziert das Intervall, die wirkliche Abrufzeit steht im Diagramm und in der Nachricht. Sommerzeit betrifft nur die Anzeige.
 - Pro Intervall genau ein gemeinsamer Lauf. [Asynchrone Auslösung](https://docs.aws.amazon.com/lambda/latest/dg/with-eventbridge-scheduler.html), verspätete Aufrufe über zwei Minuten verwerfen, begrenzte Zustellversuche, automatische Lambda-Funktionswiederholungen für den Poller abschalten. Ein bedingter DynamoDB-Eintrag reserviert den geplanten Lauf einmalig. Bei Abbruch bleiben nicht geprüfte Familien als Lücke sichtbar. Der nächste Lauf holt keine alten Stichproben nach.
-- Aktiv abonnierte Familien zuerst, innerhalb der Prioritätsgruppen bei Zeitknappheit rotieren. Je Familie ein sequenzieller GET. Anfangs drei Sekunden Pause zwischen Seiten wie im [optionalen Live-Test](../app/src/test/java/de/filamenttracker/data/ShopParserTest.kt). Das ist eine Testannahme und keine bestätigte Abrufquote des Shops. Zeitlimit je Seite z. B. 15 s, gesamter Lauf 150 s, vor Ablauf ausreichend Zeit für laufende Schreibvorgänge reservieren.
-- Nur fest konstruierte HTTPS-URLs unter `eu.store.bambulab.com/de/products/<slug>?skr=yes`, keine Weiterleitungen, maximal 8 MiB entpackt, aussagekräftiger User-Agent. Eigene Links wie heute normalisieren und serverseitig erneut prüfen. Bekannte Familie sofort anbieten. Neue Familie als Vorschlag aufnehmen, bei Freigabe durch den Betreiber im nächsten regulären Lauf prüfen und anschließend zur Auswahl anbieten. Keine frei wählbare Zieladresse und kein Sofortabruf je Nutzer.
+- Nur eingeschaltete Familien berücksichtigen. Unter diesen aktiv abonnierte Familien zuerst prüfen, innerhalb der Prioritätsgruppen bei Zeitknappheit rotieren. Je Familie ein sequenzieller GET. Für den ersten AWS-Test eine Sekunde Pause nach jeder vollständig verarbeiteten Seite ansetzen und den Abstand konfigurierbar halten. Die drei Sekunden im [optionalen Live-Test](../app/src/test/java/de/filamenttracker/data/ShopParserTest.kt#L106) sind eine Vorsichtsmaßnahme. Die allgemeine Gruppe der robots.txt nennt keinen Mindestabstand. Zeitlimit je Seite z. B. 15 s, gesamter Lauf 150 s, vor Ablauf ausreichend Zeit für laufende Schreibvorgänge reservieren.
+- Nur fest konstruierte HTTPS-URLs unter `eu.store.bambulab.com/de/products/<slug>?skr=yes`, keine Weiterleitungen, maximal 8 MiB entpackt, aussagekräftiger User-Agent. Eigene Links wie heute normalisieren und serverseitig erneut prüfen. Nur eingeschaltete Familien mit gültigen Katalogdaten sofort anbieten. Bei ausgeschalteten Familien kann der Nutzer eine Freigabe anfragen. Neue Familie als Vorschlag aufnehmen, bei Freigabe durch den Betreiber im nächsten regulären Lauf prüfen und anschließend zur Auswahl anbieten. Keine frei wählbare Zieladresse und kein Sofortabruf je Nutzer.
 - Vor regelmäßigem Betrieb Nutzungsbedingungen und zulässige Frequenz beim Shop klären. Die [robots.txt des EU-Shops](https://eu.store.bambulab.com/robots.txt) ist keine Freigabe für diese Last. Bei 429 die angegebene Wartezeit für den ganzen Shop respektieren, bei wiederholten Sperren oder Captcha pausieren und den Betreiber informieren. Keine Umgehung. Falls nötig eine freigegebene Datenquelle anfragen.
 
-Im **reduzierten Betrieb** prüft der Server alle aktiv abonnierten Familien gemeinsam alle zehn Minuten. Die übrigen Familien verteilen sich auf sechs Läufe pro Stunde. Beispiel bei fünf aktiven und 20 übrigen Familien ergeben sich 5 × 144 + 20 × 24 = **1.200 statt 3.600 Abrufe täglich**. Bei einer neuen Auswahl gilt der Zehn-Minuten-Takt ab dem nächsten Lauf. Die frühere Auflösung bleibt sichtbar. Wenn alle 25 Familien aktiv sind, spart diese Strategie keine Abrufe. Reichen die Grenzen selbst dafür nicht, die fehlende Abdeckung melden und keine Zehn-Minuten-Garantie geben.
+Bei knapper Kapazität kann der Betreiber die Zahl eingeschalteter Familien verringern. Weder ein Abo noch ein Produktlink oder eine Freigabeanfrage darf den globalen Schalter ändern. Sind alle Familien aus, endet der Prüflauf nach dem Abgleich ohne Shop-Zugriff.
 
 ### 4.2 Was der Server messen darf
 
@@ -85,6 +135,7 @@ Eine Standard-Tabelle, zunächst **20 bereitgestellte Lese- und 20 Schreibkapazi
 
 | Partition und Sortierschlüssel | Inhalt und Zugriff |
 |---|---|
+| `FAMILY_CONFIG / <slug>` | Name und boolesches `enabled` je Familie. Getrennt von den automatisch aktualisierten Katalogdaten. |
 | `CATALOG / <slug>` | Freigegebene Familien und Varianten mit Namen, ID als Zeichenkette, Farbmuster-URL und Katalogversion. Nur bei Änderungen aktualisieren. |
 | `F#<slug> / HEAD` | Letztes Intervall, tatsächlicher Versuch, letzter Erfolg, Ergebnis, bestätigter Zustand je Variante, letzte Wechsel-ID, Version und Verweis auf offenen Block. Keine Bilder oder langen Labels. |
 | `F#<slug> / H#<UTC-Tag>#<Startslot>` | Zeitlich sortierte, eigenständig lesbare Messblöcke mit Formatversion und Ablaufdatum. |
@@ -146,14 +197,14 @@ Die **Nutzertrennung** erfordert einen zusätzlichen Schritt. Bei Function URLs 
 
 | Aufruf | Verhalten |
 |---|---|
-| `GET /v1/catalog` und `GET /v1/catalog/{slug}` | Familienübersicht, bei Auswahl Varianten einer Familie mit Status und Farbmuster-URL. Katalogversion für Cache verwenden. |
+| `GET /v1/catalog` und `GET /v1/catalog/{slug}` | Familienübersicht, bei Auswahl Varianten einer Familie mit Status und Farbmuster-URL. Freigabe und Messbereitschaft mitliefern. Bei Schalteränderung auch den Katalog-Cache aktualisieren. |
 | `POST /v1/family-requests` | Validierten Vorschlag vormerken. Identische Slugs zusammenführen. |
 | `GET /v1/me/subscriptions` | Nur eigene Varianten einschließlich Pausen und Revision. |
 | `PUT /v1/me/subscriptions` | Gewünschte Änderungen gebündelt mit erwarteter Revision und eindeutiger Vorgangs-ID. Hinzufügen, Aktivieren, Pausieren und Löschen explizit unterscheiden. Konflikt mit 409 beantworten und neu abgleichen. |
 | `PUT` oder `DELETE /v1/me/devices/{installationId}` | Eigene Bindung anlegen, aktualisieren oder abmelden. Beim Kontowechsel alte Bindung aufheben und Bindungsversion wechseln. |
 | `POST /v1/me/sync` | Je Familie zuletzt gespeichertes Intervall mitsenden. Antwort mit Serverzeit, Intervall, Abo-Revision, aktuellem Status, Messzeiten, Fehlern und fehlenden Messungen nur für die eigene Auswahl. Bei größerer Historie Folgeseiten liefern. |
 
-Größen und Anzahl von IDs pro Anfrage begrenzen, z. B. zehn Familien pro Seite, Antworten komprimieren. Eingaben serverseitig gegen den Katalog prüfen. Die API darf keine Konten, Geräteziele oder Abos anderer Personen offenlegen. Beim Löschen eines Kontos Zugriff sperren, Abos und Geräte entfernen und offene Zustellungen verwerfen. Ein Logout entfernt nur die jeweilige Gerätebindung und lokale Kontodaten. Die Datenschutzerklärung muss AWS, Cognito, Google, die gespeicherten Daten und die weiterhin direkten CDN-Zugriffe nennen.
+Größen und Anzahl von IDs pro Anfrage begrenzen, z. B. zehn Familien pro Seite, Antworten komprimieren. Eingaben serverseitig gegen Katalog und Freigabe prüfen. Bei deaktivierter Familie neue Abos und das Aktivieren ablehnen, das Pausieren und Löschen weiter zulassen. Die API darf keine Konten, Geräteziele oder Abos anderer Personen offenlegen. Beim Löschen eines Kontos Zugriff sperren, Abos und Geräte entfernen und offene Zustellungen verwerfen. Ein Logout entfernt nur die jeweilige Gerätebindung und lokale Kontodaten. Die Datenschutzerklärung muss AWS, Cognito, Google, die gespeicherten Daten und die weiterhin direkten CDN-Zugriffe nennen.
 
 ### 6.3 Was beim Öffnen passiert
 
@@ -179,7 +230,16 @@ Größen und Anzahl von IDs pro Anfrage begrenzen, z. B. zehn Familien pro Seite
 | [Datenausgang ins Internet](https://aws.amazon.com/ec2/pricing/on-demand/) | 100 GB/Monat über AWS-Dienste und Regionen hinweg, mit regionalen Ausnahmen | 15.500 Antworten à 100 KB ≈ 1,55 GB. Ausgehende Shop-Anfragen und FCM zusätzlich berücksichtigen. |
 | [FCM](https://firebase.google.com/pricing) | Cloud Messaging kostenfrei | Direkter Versand an registrierte Geräte. Keine Firebase-Datenbank oder Google-Serverfunktion erforderlich. |
 
-Im EU-Shop ergeben 25 × 144 × 31 = **111.600 Seitenabrufe**. Bei 30 Tagen sind es 108.000. Die [zwei Beispielmessungen der App](../README.md#datenverbrauch-und-wlan) liegen bei rund 223–272 KB gzip je Antwort. Hochgerechnet sind das rund **25–30 GB eingehende Nutzdaten** in 31 Tagen. Das ist eine Schätzung anhand zweier Familien. Dieser Download ist getrennt vom AWS-Datenausgang zu betrachten. Fünf Personen mit denselben Familien vervielfachen allein den App-Verkehr. Zusätzliche Familien erhöhen die Shop-Last.
+Die Zahl der eingeschalteten Familien bestimmt den Shop-Verkehr. Die Zahl der geplanten Lambda-Aufrufe bleibt gleich, die Prüfdauer sinkt bei weniger Familien.
+
+| Eingeschaltete Familien | Abrufe pro Tag | Abrufe in 30 Tagen | Abrufe in 31 Tagen |
+|---:|---:|---:|---:|
+| 5 | 720 | 21.600 | 22.320 |
+| 10 | 1.440 | 43.200 | 44.640 |
+| **17 (Startauswahl)** | **2.448** | **73.440** | **75.888** |
+| 25 (alle) | 3.600 | 108.000 | 111.600 |
+
+Die [zwei Beispielmessungen der App](../README.md#datenverbrauch-und-wlan) liegen bei rund 223–272 KB gzip je Antwort. In 31 Tagen wären das hochgerechnet rund **17–21 GB bei 17 Familien** bzw. **25–30 GB bei allen 25 Familien**. Das ist eine Schätzung anhand zweier Familien. Dieser Download ist getrennt vom AWS-Datenausgang zu betrachten. Fünf Personen mit denselben Familien vervielfachen allein den App-Verkehr. Zusätzliche Familien erhöhen die Shop-Last.
 
 ### 7.2 Der Engpass ist die Dauer der Prüfung
 
@@ -197,7 +257,11 @@ Beispiel mit 512 MiB pro Funktion. Die mittlere abgerechnete Dauer enthält Wart
 | 150 s | 334.800 GB-s | 353.121 GB-s | 88 % |
 | 180 s als Vergleich ohne Zeitlimit | 401.760 GB-s | 420.081 GB-s | 105 % |
 
-Ein Beispiel für einen vollständigen Lauf mit 24 Pausen à 3 s, 25 Abrufen inklusive Parser à 1,5 s und 6 s für Initialisierung und Datenbank ergibt **115,5 s pro Lauf**. Im Modell wären das 276.117 GB-s insgesamt. Bei langsamerem Shop sinkt die Reserve schnell. Deshalb erst bei einer Hochrechnung unter 75 % der verfügbaren GB-s und stabiler Abdeckung auf den Vollbetrieb umstellen. Den Zeitbedarf mit 512 und 384 MiB vergleichen. Weniger Speicher kann den Parser verlangsamen.
+**Lokale Stichprobe vom 29.12.2026.** Nach einem Vorversuch mit fünf Seiten wurden alle 25 Familien der Schnellauswahl einmal nacheinander mit OkHttp abgerufen und mit dem vorhandenen `ShopParser` ausgewertet. Alle 25 Antworten hatten HTTP 200, insgesamt wurden 290 Varianten erkannt. Es gab weder HTTP 429 noch einen `Retry-After`-Header. Der vollständige Lauf dauerte 36,098 s einschließlich 24 Pausen à 1 s. Damit entfielen im Mittel rund 0,48 s je Familie auf Abruf und Auswertung. Bei gleicher Abrufdauer hätten drei Sekunden Pause den Lauf um 48 s auf rund 84,1 s verlängert.
+
+Für die 17 ausgewählten Familien ergeben sich bei durchschnittlich 0,48 s je Familie und 16 Pausen à 1 s rechnerisch rund **24 Sekunden je Lauf**. Die Stichprobe enthält keine Lambda-Initialisierung oder DynamoDB-Zugriffe. Sie belegt weder einen zulässigen Höchstdurchsatz noch die Stabilität bei 144 Läufen täglich aus AWS. Ein Betrieb ganz ohne Pause wurde nicht getestet.
+
+**Konservatives Vergleichsszenario.** Ein vollständiger Lauf mit 24 Pausen à 3 s, 25 Abrufen inklusive Parser à 1,5 s und 6 s für Initialisierung und Datenbank ergibt **115,5 s pro Lauf**. Im Modell wären das 276.117 GB-s insgesamt. Bei langsamerem Shop sinkt die Reserve schnell. Deshalb erst bei einer Hochrechnung unter 75 % der verfügbaren GB-s und stabiler Abdeckung weitere Familien freischalten. Den Zeitbedarf mit 512 und 384 MiB vergleichen. Weniger Speicher kann den Parser verlangsamen.
 
 ### 7.3 Historie und gleichzeitiger Zugriff
 
@@ -230,7 +294,7 @@ Die **Leselast** lässt sich an vier Familien mit je 31 angeschnittenen Tagesbl�
 
 | Schritt | Arbeitspaket | Abnahme vor dem nächsten Schritt |
 |---|---|---|
-| 1. Machbarkeit | Shop-Regeln und Kontingente prüfen. Nach Freigabe mit wenigen Familien aus der Zielregion beginnen, dann stufenweise erweitern. HTTP-Status, Anzahl und Größe der Varianten, Laufzeit, Speicher, Abrufpausen und Kosten erfassen. | Bei Sperren stoppen. Für 25 Familien mindestens 48 h beobachten. Ziel ≥ 99 % erfolgreiche geplante Messungen je aktiver Familie, p95 unter 140 s, Kostenprognose unter 75 % des verfügbaren Kontingents. Sonst reduzierten Modus bewerten. |
+| 1. Machbarkeit | Shop-Regeln und Kontingente prüfen. Nach Freigabe mit wenigen Familien aus der Zielregion beginnen, dann stufenweise erweitern. HTTP-Status, Anzahl und Größe der Varianten, Laufzeit, Speicher, Abrufpausen und Kosten erfassen. | Bei Sperren stoppen. Die gewählte Startauswahl mindestens 48 h beobachten. Ziel ≥ 99 % erfolgreiche geplante Messungen je aktiver Familie, p95 unter 140 s, Kostenprognose unter 75 % des verfügbaren Kontingents. Ein- und Ausschalten einschließlich aller Familien aus, erneuter Freigabe und ausstehender Meldungen testen. |
 | 2. Gemeinsame Datenmodelle | In [settings.gradle.kts](../settings.gradle.kts) später Kotlin/JVM-Module für gemeinsamen Code und Server ergänzen. Parser, URL-Prüfung, Varianten und Messmodelle von Android-Abhängigkeiten trennen. Farbmuster-Decoder bleibt in der App. | Bestehende [Parser-Tests](../app/src/test/java/de/filamenttracker/data/ShopParserTest.kt) bestehen offline. Produktseite mit falschem Format ergibt keine falsche Verfügbarkeit. |
 | 3. Prüfung ohne Push | Tabelle, Scheduler, Prüfung, Aufbewahrung und Transaktionen aufbauen. Testdaten für Tageswechsel, Lücken, Mengen ohne Bestand, Variantenwechsel und wiederholte Aufrufe. | Doppelte und verspätete Läufe verändern keine abgeschlossenen Messungen. Absturz vor und nach dem Schreiben testen. Aus den Messblöcken lassen sich alle tatsächlichen Werte wiederherstellen. |
 | 4. API und Konten | Anmeldung, Geräteverwaltung, Katalog, Abos und Sync implementieren. In [app/build.gradle.kts](../app/build.gradle.kts) spätere SDK-Kompatibilität mit compileSdk 35, minSdk 26 und vorhandenem Gradle-Plugin testen. | Ungültige Signatur und fremde Identität abweisen. Fünf gleichzeitige Nutzer mit überlappender Auswahl testen. Zeit bis zum aktuellen Status, zur ersten Diagrammansicht und bis zur vollständigen Historie separat messen. |
@@ -240,8 +304,8 @@ Die **Leselast** lässt sich an vier Familien mit je 31 angeschnittenen Tagesbl�
 ### Umstellung vorhandener Installationen
 
 1. [TrackerStore.kt](../app/src/main/java/de/filamenttracker/data/TrackerStore.kt) von Schema 2 auf 3 mit expliziter Migration erweitern. Ohne registrierte Migration setzt der heutige Code die Datenbank zurück. Alte Messungen, Farbmuster und Pausen erhalten. Die neuesten Zustände unabhängig von der vollständigen Historie lesen, damit die App beim Start keine 30 Tage aller Varianten in den Arbeitsspeicher laden muss.
-2. Beim ersten Login vorhandene Auswahl einmalig dem bestätigten Konto zuordnen und mit dessen Serverabos zusammenführen. Fehlende Einträge ergänzen, vorhandene Serverpausen respektieren, unbekannte Slugs zur Prüfung markieren. Nur Auswahl und Pausen hochladen. Lokale Daten bis zum Beginn der Serverreihe anzeigen und nach 30 Tagen auslaufen lassen. Keine Verknüpfung über die Übergangslücke zeichnen.
+2. Beim ersten Login vorhandene Auswahl einmalig dem bestätigten Konto zuordnen und mit dessen Serverabos zusammenführen. Fehlende Einträge ergänzen, vorhandene Serverpausen respektieren, unbekannte Slugs zur Prüfung markieren. Bestehende Abos ausgeschalteter Familien beim Import als inaktiv durch den Admin kennzeichnen und vor der Umstellung zur Freigabe vorlegen. Persönliche Pausen getrennt speichern. Nur Auswahl und Pausen hochladen. Lokale Daten bis zum Beginn der Serverreihe anzeigen und nach 30 Tagen auslaufen lassen. Keine Verknüpfung über die Übergangslücke zeichnen.
 3. Zuerst API-Sync und Gerätebindung mit deaktiviertem Versand prüfen. Vor Aktivierung des Server-Pushs den lokalen Prüfmodus dauerhaft sperren. Beide WorkManager-Aufträge `stock-periodic` und `stock-manual` abbrechen, laufende Arbeit beenden und ausstehende lokale Meldungen bereinigen. Danach Versand für das Gerät aktivieren. Umschaltzustand speichern, damit ein Neustart die Umstellung fortsetzt. Bei Rückkehr zum lokalen Modus zuerst den Serverversand deaktivieren.
 4. Bei pausierten Varianten bleibt die gemeinsame Historie sichtbar. „Entfernen“ löscht das persönliche Abo und den lokalen Verlauf. Der Bestätigungsdialog erklärt, dass die gemeinsame Shop-Historie fortbesteht. Beim erneuten Hinzufügen kann sie wieder geladen werden.
 
-**Vor dem App-Umbau zuerst die Zulässigkeit und Laufzeit des Shop-Zugriffs aus AWS prüfen.** Wenn die Messung tragfähig ist, alle 25 Familien im Zehn-Minuten-Takt betreiben. Scheitert nur der Vollbetrieb, haben die aktiv ausgewählten Familien Vorrang.
+**Vor dem App-Umbau zuerst die Zulässigkeit und Laufzeit des Shop-Zugriffs aus AWS prüfen.** Mit den tatsächlich gewünschten Familien beginnen und weitere bei Bedarf über die AWS-Konsole zuschalten.
