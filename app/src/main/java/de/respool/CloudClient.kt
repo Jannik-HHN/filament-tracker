@@ -121,7 +121,7 @@ class CloudClient(private val context: Context, private val config: CloudConfig,
         val endpoints = AuthorizationServiceConfiguration(Uri.parse("${config.login}/oauth2/authorize"),
             Uri.parse("${config.login}/oauth2/token"))
         val request = AuthorizationRequest.Builder(endpoints, config.clientId, ResponseTypeValues.CODE,
-            Uri.parse("${context.packageName}:/callback")).setScope("openid email").setPrompt("login").build()
+            Uri.parse("${context.packageName}://callback")).setScope("openid email").setPrompt("login").build()
         return service.getAuthorizationRequestIntent(request)
     }
 

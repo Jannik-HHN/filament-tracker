@@ -41,7 +41,7 @@ class InfraTest(unittest.TestCase):
 
     def test_template(self):
         resources = template()["Resources"]
-        self.assertEqual(["de.respool:/callback"], resources["Android"]["Properties"]["CallbackURLs"])
+        self.assertEqual(["de.respool://callback"], resources["Android"]["Properties"]["CallbackURLs"])
         self.assertFalse(resources["Identities"]["Properties"]["AllowUnauthenticatedIdentities"])
         self.assertEqual("PROVISIONED", resources["Data"]["Properties"]["BillingMode"])
         for role in ["PollRole", "DispatchRole", "ApiRole"]:

@@ -70,7 +70,7 @@ def template():
     add("Android", "Cognito::UserPoolClient", ClientName="ReSpool Android", UserPoolId=ref("Users"),
         GenerateSecret=False, AllowedOAuthFlowsUserPoolClient=True, AllowedOAuthFlows=["code"],
         AllowedOAuthScopes=["openid", "email"], SupportedIdentityProviders=["COGNITO"],
-        CallbackURLs=["de.respool:/callback"], PreventUserExistenceErrors="ENABLED",
+        CallbackURLs=["de.respool://callback"], PreventUserExistenceErrors="ENABLED",
         AccessTokenValidity=1, IdTokenValidity=1, RefreshTokenValidity=30,
         EnableTokenRevocation=True)
     domain = sub(PREFIX + "-${AWS::AccountId}")
