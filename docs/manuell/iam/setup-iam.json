@@ -20,7 +20,7 @@
           "aws:MultiFactorAuthPresent": "true"
         },
         "DateLessThan": {
-          "aws:CurrentTime": "ENDE_UTC"
+          "aws:CurrentTime": "END_UTC"
         }
       }
     },
@@ -40,19 +40,19 @@
         "iam:UpdateAssumeRolePolicy"
       ],
       "Resource": [
-        "arn:aws:iam::KONTO_ID:role/filament-tracker-poll",
-        "arn:aws:iam::KONTO_ID:role/filament-tracker-dispatch",
-        "arn:aws:iam::KONTO_ID:role/filament-tracker-api",
-        "arn:aws:iam::KONTO_ID:role/filament-tracker-scheduler",
-        "arn:aws:iam::KONTO_ID:role/filament-tracker-phone",
-        "arn:aws:iam::KONTO_ID:role/service-role/filament-tracker-phone"
+        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-poll",
+        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-dispatch",
+        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-api",
+        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-scheduler",
+        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-phone",
+        "arn:aws:iam::ACCOUNT_ID:role/service-role/filament-tracker-phone"
       ],
       "Condition": {
         "Bool": {
           "aws:MultiFactorAuthPresent": "true"
         },
         "DateLessThan": {
-          "aws:CurrentTime": "ENDE_UTC"
+          "aws:CurrentTime": "END_UTC"
         }
       }
     },
@@ -63,16 +63,16 @@
         "iam:PassRole"
       ],
       "Resource": [
-        "arn:aws:iam::KONTO_ID:role/filament-tracker-poll",
-        "arn:aws:iam::KONTO_ID:role/filament-tracker-dispatch",
-        "arn:aws:iam::KONTO_ID:role/filament-tracker-api"
+        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-poll",
+        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-dispatch",
+        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-api"
       ],
       "Condition": {
         "Bool": {
           "aws:MultiFactorAuthPresent": "true"
         },
         "DateLessThan": {
-          "aws:CurrentTime": "ENDE_UTC"
+          "aws:CurrentTime": "END_UTC"
         },
         "StringEquals": {
           "iam:PassedToService": "lambda.amazonaws.com"
@@ -86,14 +86,14 @@
         "iam:PassRole"
       ],
       "Resource": [
-        "arn:aws:iam::KONTO_ID:role/filament-tracker-scheduler"
+        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-scheduler"
       ],
       "Condition": {
         "Bool": {
           "aws:MultiFactorAuthPresent": "true"
         },
         "DateLessThan": {
-          "aws:CurrentTime": "ENDE_UTC"
+          "aws:CurrentTime": "END_UTC"
         },
         "StringEquals": {
           "iam:PassedToService": "scheduler.amazonaws.com"
@@ -107,15 +107,15 @@
         "iam:PassRole"
       ],
       "Resource": [
-        "arn:aws:iam::KONTO_ID:role/filament-tracker-phone",
-        "arn:aws:iam::KONTO_ID:role/service-role/filament-tracker-phone"
+        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-phone",
+        "arn:aws:iam::ACCOUNT_ID:role/service-role/filament-tracker-phone"
       ],
       "Condition": {
         "Bool": {
           "aws:MultiFactorAuthPresent": "true"
         },
         "DateLessThan": {
-          "aws:CurrentTime": "ENDE_UTC"
+          "aws:CurrentTime": "END_UTC"
         },
         "StringEquals": {
           "iam:PassedToService": "cognito-identity.amazonaws.com"
@@ -147,7 +147,7 @@
           "aws:MultiFactorAuthPresent": "true"
         },
         "DateLessThan": {
-          "aws:CurrentTime": "ENDE_UTC"
+          "aws:CurrentTime": "END_UTC"
         }
       }
     },
@@ -169,7 +169,7 @@
           "aws:MultiFactorAuthPresent": "true"
         },
         "DateLessThan": {
-          "aws:CurrentTime": "ENDE_UTC"
+          "aws:CurrentTime": "END_UTC"
         },
         "StringEquals": {
           "aws:RequestedRegion": "eu-central-1"

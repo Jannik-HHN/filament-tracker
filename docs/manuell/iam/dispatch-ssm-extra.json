@@ -4,7 +4,7 @@
     {
       "Effect": "Allow",
       "Action": "ssm:GetParameter",
-      "Resource": "arn:aws:ssm:eu-central-1:KONTO_ID:parameter/filament-tracker/fcm"
+      "Resource": "arn:aws:ssm:eu-central-1:ACCOUNT_ID:parameter/filament-tracker/fcm"
     }
   ]
 }

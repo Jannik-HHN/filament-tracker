@@ -9,10 +9,10 @@
       "Action": "sts:AssumeRole",
       "Condition": {
         "StringEquals": {
-          "aws:SourceAccount": "KONTO_ID"
+          "aws:SourceAccount": "ACCOUNT_ID"
         },
         "ArnEquals": {
-          "aws:SourceArn": "arn:aws:scheduler:eu-central-1:KONTO_ID:schedule-group/default"
+          "aws:SourceArn": "arn:aws:scheduler:eu-central-1:ACCOUNT_ID:schedule-group/default"
         }
       }
     }

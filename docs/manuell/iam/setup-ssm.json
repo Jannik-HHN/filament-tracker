@@ -8,13 +8,13 @@
         "ssm:PutParameter",
         "ssm:AddTagsToResource"
       ],
-      "Resource": "arn:aws:ssm:eu-central-1:KONTO_ID:parameter/filament-tracker/fcm",
+      "Resource": "arn:aws:ssm:eu-central-1:ACCOUNT_ID:parameter/filament-tracker/fcm",
       "Condition": {
         "Bool": {
           "aws:MultiFactorAuthPresent": "true"
         },
         "DateLessThan": {
-          "aws:CurrentTime": "ENDE_UTC"
+          "aws:CurrentTime": "END_UTC"
         }
       }
     },
@@ -30,7 +30,7 @@
           "aws:MultiFactorAuthPresent": "true"
         },
         "DateLessThan": {
-          "aws:CurrentTime": "ENDE_UTC"
+          "aws:CurrentTime": "END_UTC"
         },
         "StringEquals": {
           "aws:RequestedRegion": "eu-central-1"

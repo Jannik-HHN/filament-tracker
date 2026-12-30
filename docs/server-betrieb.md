@@ -31,7 +31,7 @@ java -Djava.library.path=./DynamoDBLocal_lib -jar DynamoDBLocal.jar -inMemory -s
 
 Dann im Projekt `DYNAMODB_LOCAL=1 ./gradlew :server:test` ausführen und den temporären Dienst beenden. Der Integrationstest richtet fünf parallele Testkonten mit unterschiedlichen Farben ein und prüft, dass jedes Konto nur die eigenen Messungen und Meldungen erhält. Die Tests simulieren den Push-Anbieter. Ein echtes Telefon und die eingerichteten Cloud-Dienste sind für die endgültige Abnahme erforderlich.
 
-Mit `python infra/deploy.py check --firebase-project mein-firebase-projekt` lässt sich zusätzlich prüfen, ob eine vorhandene `app/google-services.json` zum Android-Paket und zum gewünschten Projekt passt. Auch dieser Befehl arbeitet offline. Die Android-Konfiguration allein aktiviert das Server-Tracking noch nicht.
+Mit `python infra/deploy.py check --firebase-project my-firebase-project` lässt sich zusätzlich prüfen, ob eine vorhandene `app/google-services.json` zum Android-Paket und zum gewünschten Projekt passt. Auch dieser Befehl arbeitet offline. Die Android-Konfiguration allein aktiviert das Server-Tracking noch nicht.
 
 ## 2. Vor dem ersten Deployment
 
@@ -49,8 +49,8 @@ export AWS_DEFAULT_REGION=eu-central-1
 aws sso login --profile "$AWS_PROFILE"
 aws sts get-caller-identity
 ACCOUNT=123456789012
-ADMIN=betreiber@example.org
-PROJECT=mein-firebase-projekt
+ADMIN=operator@example.org
+PROJECT=my-firebase-project
 python infra/deploy.py deploy --account "$ACCOUNT" --email "$ADMIN" --firebase-project "$PROJECT"
 ```
 

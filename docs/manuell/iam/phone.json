@@ -4,7 +4,7 @@
     {
       "Effect": "Allow",
       "Action": "lambda:InvokeFunctionUrl",
-      "Resource": "arn:aws:lambda:eu-central-1:KONTO_ID:function:filament-tracker-api",
+      "Resource": "arn:aws:lambda:eu-central-1:ACCOUNT_ID:function:filament-tracker-api",
       "Condition": {
         "StringEquals": {
           "lambda:FunctionUrlAuthType": "AWS_IAM"
@@ -14,7 +14,7 @@
     {
       "Effect": "Allow",
       "Action": "lambda:InvokeFunction",
-      "Resource": "arn:aws:lambda:eu-central-1:KONTO_ID:function:filament-tracker-api",
+      "Resource": "arn:aws:lambda:eu-central-1:ACCOUNT_ID:function:filament-tracker-api",
       "Condition": {
         "Bool": {
           "lambda:InvokedViaFunctionUrl": "true"

@@ -32,7 +32,7 @@
           "aws:MultiFactorAuthPresent": "true"
         },
         "DateLessThan": {
-          "aws:CurrentTime": "ENDE_UTC"
+          "aws:CurrentTime": "END_UTC"
         },
         "StringEquals": {
           "aws:RequestedRegion": "eu-central-1"
@@ -53,13 +53,13 @@
         "dynamodb:GetItem",
         "dynamodb:Query"
       ],
-      "Resource": "arn:aws:dynamodb:eu-central-1:KONTO_ID:table/filament-tracker",
+      "Resource": "arn:aws:dynamodb:eu-central-1:ACCOUNT_ID:table/filament-tracker",
       "Condition": {
         "Bool": {
           "aws:MultiFactorAuthPresent": "true"
         },
         "DateLessThan": {
-          "aws:CurrentTime": "ENDE_UTC"
+          "aws:CurrentTime": "END_UTC"
         }
       }
     },
@@ -88,16 +88,16 @@
         "lambda:ListProvisionedConcurrencyConfigs"
       ],
       "Resource": [
-        "arn:aws:lambda:eu-central-1:KONTO_ID:function:filament-tracker-poll",
-        "arn:aws:lambda:eu-central-1:KONTO_ID:function:filament-tracker-dispatch",
-        "arn:aws:lambda:eu-central-1:KONTO_ID:function:filament-tracker-api"
+        "arn:aws:lambda:eu-central-1:ACCOUNT_ID:function:filament-tracker-poll",
+        "arn:aws:lambda:eu-central-1:ACCOUNT_ID:function:filament-tracker-dispatch",
+        "arn:aws:lambda:eu-central-1:ACCOUNT_ID:function:filament-tracker-api"
       ],
       "Condition": {
         "Bool": {
           "aws:MultiFactorAuthPresent": "true"
         },
         "DateLessThan": {
-          "aws:CurrentTime": "ENDE_UTC"
+          "aws:CurrentTime": "END_UTC"
         }
       }
     },
@@ -108,13 +108,13 @@
         "lambda:CreateFunctionUrlConfig",
         "lambda:UpdateFunctionUrlConfig"
       ],
-      "Resource": "arn:aws:lambda:eu-central-1:KONTO_ID:function:filament-tracker-api",
+      "Resource": "arn:aws:lambda:eu-central-1:ACCOUNT_ID:function:filament-tracker-api",
       "Condition": {
         "Bool": {
           "aws:MultiFactorAuthPresent": "true"
         },
         "DateLessThan": {
-          "aws:CurrentTime": "ENDE_UTC"
+          "aws:CurrentTime": "END_UTC"
         },
         "StringEquals": {
           "lambda:FunctionUrlAuthType": "AWS_IAM"
@@ -157,7 +157,7 @@
           "aws:MultiFactorAuthPresent": "true"
         },
         "DateLessThan": {
-          "aws:CurrentTime": "ENDE_UTC"
+          "aws:CurrentTime": "END_UTC"
         },
         "StringEquals": {
           "aws:RequestedRegion": "eu-central-1"
@@ -177,14 +177,14 @@
         "logs:PutMetricFilter"
       ],
       "Resource": [
-        "arn:aws:logs:eu-central-1:KONTO_ID:log-group:/aws/lambda/filament-tracker-*"
+        "arn:aws:logs:eu-central-1:ACCOUNT_ID:log-group:/aws/lambda/filament-tracker-*"
       ],
       "Condition": {
         "Bool": {
           "aws:MultiFactorAuthPresent": "true"
         },
         "DateLessThan": {
-          "aws:CurrentTime": "ENDE_UTC"
+          "aws:CurrentTime": "END_UTC"
         }
       }
     },
@@ -197,15 +197,15 @@
         "scheduler:UpdateSchedule"
       ],
       "Resource": [
-        "arn:aws:scheduler:eu-central-1:KONTO_ID:schedule/default/filament-tracker-poll",
-        "arn:aws:scheduler:eu-central-1:KONTO_ID:schedule/default/filament-tracker-dispatch"
+        "arn:aws:scheduler:eu-central-1:ACCOUNT_ID:schedule/default/filament-tracker-poll",
+        "arn:aws:scheduler:eu-central-1:ACCOUNT_ID:schedule/default/filament-tracker-dispatch"
       ],
       "Condition": {
         "Bool": {
           "aws:MultiFactorAuthPresent": "true"
         },
         "DateLessThan": {
-          "aws:CurrentTime": "ENDE_UTC"
+          "aws:CurrentTime": "END_UTC"
         }
       }
     },
@@ -221,13 +221,13 @@
         "sns:Publish",
         "sns:ListTagsForResource"
       ],
-      "Resource": "arn:aws:sns:eu-central-1:KONTO_ID:filament-tracker-alerts",
+      "Resource": "arn:aws:sns:eu-central-1:ACCOUNT_ID:filament-tracker-alerts",
       "Condition": {
         "Bool": {
           "aws:MultiFactorAuthPresent": "true"
         },
         "DateLessThan": {
-          "aws:CurrentTime": "ENDE_UTC"
+          "aws:CurrentTime": "END_UTC"
         }
       }
     },
@@ -241,15 +241,15 @@
         "cloudwatch:ListTagsForResource"
       ],
       "Resource": [
-        "arn:aws:cloudwatch:eu-central-1:KONTO_ID:alarm:ft-*",
-        "arn:aws:cloudwatch:eu-central-1:KONTO_ID:alarm:filament-tracker-heartbeat"
+        "arn:aws:cloudwatch:eu-central-1:ACCOUNT_ID:alarm:ft-*",
+        "arn:aws:cloudwatch:eu-central-1:ACCOUNT_ID:alarm:filament-tracker-heartbeat"
       ],
       "Condition": {
         "Bool": {
           "aws:MultiFactorAuthPresent": "true"
         },
         "DateLessThan": {
-          "aws:CurrentTime": "ENDE_UTC"
+          "aws:CurrentTime": "END_UTC"
         }
       }
     }

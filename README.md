@@ -162,14 +162,14 @@ Die App verwendet weder dessen Daten noch dessen Quellcode.
 Projekt in Android Studio öffnen oder JDK 17 und Android SDK installieren:
 
 ```sh
-export JAVA_HOME=/pfad/zum/jdk-17
-export ANDROID_HOME=/pfad/zum/android-sdk
+export JAVA_HOME=/path/to/jdk-17
+export ANDROID_HOME=/path/to/android-sdk
 export PATH="$JAVA_HOME/bin:$PATH"
 ./gradlew :shared:test :server:test :server:lambdaZip :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
 SDK: Android 35 / Build Tools 35.0.0. Gradle 8.11.1 wird vom Wrapper geladen.
-Alternativ `sdk.dir=/pfad/zum/android-sdk` in einer lokalen, ignorierten
+Alternativ `sdk.dir=/path/to/android-sdk` in einer lokalen, ignorierten
 `local.properties` eintragen. Keine Systeminstallation von Gradle notwendig.
 
 Das Android Gradle Plugin bleibt bewusst auf 8.9.2, damit das Projekt in Android Studio
