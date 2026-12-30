@@ -1,5 +1,7 @@
 # Filament Tracker einrichten und betreiben
 
+**Manuelle Einrichtung gewünscht?** Die [Schritt-für-Schritt-Anleitung für die Konsole](server-manuell.md) enthält alle IAM-Richtlinien, DynamoDB-Einträge und Prüfungen. Die folgenden Skriptbefehle setzen eine separate, von CloudFormation verwaltete Installation voraus. Beide Wege für dieselben Ressourcen getrennt halten.
+
 **Stand im Repository** · Server und Android-Client sind für die Einrichtung vorbereitet. Ein normaler Build ohne Cloud-Dateien läuft lokal. Es wurden weder ein Cloud-Konto eingerichtet noch Zeitpläne aktiviert. Die Anleitung gilt für eine einzelne Installation pro AWS-Konto in Frankfurt und für Android-Geräte mit Google Play-Diensten.
 
 [Architektur](diagrams/architektur.svg) · [Beispielablauf](diagrams/ablauf.svg) · [Ausgangskonzept](server-tracking-konzept-v2.md) · [17 aktive Familien](../infra/families.json)

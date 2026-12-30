@@ -5,7 +5,7 @@ Android 8.0 oder neuer. Das Projekt unterstützt lokalen Betrieb und Server-Trac
 
 ## Server-Tracking
 
-[Einrichtung und Betrieb](docs/server-betrieb.md) · [Architektur](docs/diagrams/architektur.svg) · [Ablauf einer Meldung](docs/diagrams/ablauf.svg) · [Planungsstand](docs/server-tracking-konzept-v2.md)
+[Schritt für Schritt in der AWS-Konsole einrichten](docs/server-manuell.md) · [Einrichtung per Skript](docs/server-betrieb.md) · [Architektur](docs/diagrams/architektur.svg) · [Ablauf einer Meldung](docs/diagrams/ablauf.svg) · [Planungsstand](docs/server-tracking-konzept-v2.md)
 
 ![Systemarchitektur](docs/diagrams/architektur.svg)
 

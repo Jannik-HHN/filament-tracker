@@ -1,0 +1,257 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ConsoleNavigation",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:ListTables",
+        "dynamodb:DescribeEndpoints",
+        "dynamodb:DescribeLimits",
+        "lambda:ListFunctions",
+        "lambda:GetAccountSettings",
+        "lambda:ListLayers",
+        "lambda:ListEventSourceMappings",
+        "sns:ListTopics",
+        "sns:ListSubscriptions",
+        "scheduler:ListSchedules",
+        "scheduler:ListScheduleGroups",
+        "scheduler:GetScheduleGroup",
+        "logs:DescribeLogGroups",
+        "logs:DescribeMetricFilters",
+        "logs:TestMetricFilter",
+        "cloudwatch:DescribeAlarms",
+        "cloudwatch:ListMetrics",
+        "cloudwatch:GetMetricData",
+        "cloudwatch:GetMetricStatistics",
+        "cloudwatch:DescribeAlarmHistory"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "Bool": {
+          "aws:MultiFactorAuthPresent": "true"
+        },
+        "DateLessThan": {
+          "aws:CurrentTime": "ENDE_UTC"
+        },
+        "StringEquals": {
+          "aws:RequestedRegion": "eu-central-1"
+        }
+      }
+    },
+    {
+      "Sid": "TrackerTable",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:CreateTable",
+        "dynamodb:UpdateTable",
+        "dynamodb:UpdateTimeToLive",
+        "dynamodb:DescribeTable",
+        "dynamodb:DescribeTimeToLive",
+        "dynamodb:DescribeContinuousBackups",
+        "dynamodb:ListTagsOfResource",
+        "dynamodb:GetItem",
+        "dynamodb:Query"
+      ],
+      "Resource": "arn:aws:dynamodb:eu-central-1:KONTO_ID:table/filament-tracker",
+      "Condition": {
+        "Bool": {
+          "aws:MultiFactorAuthPresent": "true"
+        },
+        "DateLessThan": {
+          "aws:CurrentTime": "ENDE_UTC"
+        }
+      }
+    },
+    {
+      "Sid": "TrackerFunctions",
+      "Effect": "Allow",
+      "Action": [
+        "lambda:CreateFunction",
+        "lambda:UpdateFunctionCode",
+        "lambda:UpdateFunctionConfiguration",
+        "lambda:PutFunctionEventInvokeConfig",
+        "lambda:UpdateFunctionEventInvokeConfig",
+        "lambda:InvokeFunction",
+        "lambda:GetFunction",
+        "lambda:GetFunctionConfiguration",
+        "lambda:GetFunctionUrlConfig",
+        "lambda:GetFunctionEventInvokeConfig",
+        "lambda:GetPolicy",
+        "lambda:GetFunctionConcurrency",
+        "lambda:GetRuntimeManagementConfig",
+        "lambda:ListAliases",
+        "lambda:ListVersionsByFunction",
+        "lambda:ListTags",
+        "lambda:ListFunctionUrlConfigs",
+        "lambda:ListFunctionEventInvokeConfigs",
+        "lambda:ListProvisionedConcurrencyConfigs"
+      ],
+      "Resource": [
+        "arn:aws:lambda:eu-central-1:KONTO_ID:function:filament-tracker-poll",
+        "arn:aws:lambda:eu-central-1:KONTO_ID:function:filament-tracker-dispatch",
+        "arn:aws:lambda:eu-central-1:KONTO_ID:function:filament-tracker-api"
+      ],
+      "Condition": {
+        "Bool": {
+          "aws:MultiFactorAuthPresent": "true"
+        },
+        "DateLessThan": {
+          "aws:CurrentTime": "ENDE_UTC"
+        }
+      }
+    },
+    {
+      "Sid": "PrivateApiUrl",
+      "Effect": "Allow",
+      "Action": [
+        "lambda:CreateFunctionUrlConfig",
+        "lambda:UpdateFunctionUrlConfig"
+      ],
+      "Resource": "arn:aws:lambda:eu-central-1:KONTO_ID:function:filament-tracker-api",
+      "Condition": {
+        "Bool": {
+          "aws:MultiFactorAuthPresent": "true"
+        },
+        "DateLessThan": {
+          "aws:CurrentTime": "ENDE_UTC"
+        },
+        "StringEquals": {
+          "lambda:FunctionUrlAuthType": "AWS_IAM"
+        }
+      }
+    },
+    {
+      "Sid": "UserPoolsInFrankfurt",
+      "Effect": "Allow",
+      "Action": [
+        "cognito-idp:CreateUserPool",
+        "cognito-idp:CreateUserPoolDomain",
+        "cognito-idp:CreateUserPoolClient",
+        "cognito-idp:UpdateUserPool",
+        "cognito-idp:UpdateUserPoolDomain",
+        "cognito-idp:UpdateUserPoolClient",
+        "cognito-idp:Describe*",
+        "cognito-idp:List*",
+        "cognito-idp:GetUserPoolMfaConfig",
+        "cognito-idp:SetUserPoolMfaConfig",
+        "cognito-idp:CreateManagedLoginBranding",
+        "cognito-idp:UpdateManagedLoginBranding",
+        "cognito-idp:AdminCreateUser",
+        "cognito-idp:AdminGetUser",
+        "cognito-idp:AdminDisableUser",
+        "cognito-idp:AdminUserGlobalSignOut",
+        "cognito-idp:TagResource",
+        "cognito-identity:CreateIdentityPool",
+        "cognito-identity:UpdateIdentityPool",
+        "cognito-identity:DescribeIdentityPool",
+        "cognito-identity:GetIdentityPoolRoles",
+        "cognito-identity:SetIdentityPoolRoles",
+        "cognito-identity:List*",
+        "cognito-identity:GetPrincipalTagAttributeMap",
+        "cognito-identity:TagResource"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "Bool": {
+          "aws:MultiFactorAuthPresent": "true"
+        },
+        "DateLessThan": {
+          "aws:CurrentTime": "ENDE_UTC"
+        },
+        "StringEquals": {
+          "aws:RequestedRegion": "eu-central-1"
+        }
+      }
+    },
+    {
+      "Sid": "TrackerLogs",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogGroup",
+        "logs:PutRetentionPolicy",
+        "logs:DescribeLogStreams",
+        "logs:GetLogEvents",
+        "logs:FilterLogEvents",
+        "logs:ListTagsForResource",
+        "logs:PutMetricFilter"
+      ],
+      "Resource": [
+        "arn:aws:logs:eu-central-1:KONTO_ID:log-group:/aws/lambda/filament-tracker-*"
+      ],
+      "Condition": {
+        "Bool": {
+          "aws:MultiFactorAuthPresent": "true"
+        },
+        "DateLessThan": {
+          "aws:CurrentTime": "ENDE_UTC"
+        }
+      }
+    },
+    {
+      "Sid": "TrackerSchedules",
+      "Effect": "Allow",
+      "Action": [
+        "scheduler:CreateSchedule",
+        "scheduler:GetSchedule",
+        "scheduler:UpdateSchedule"
+      ],
+      "Resource": [
+        "arn:aws:scheduler:eu-central-1:KONTO_ID:schedule/default/filament-tracker-poll",
+        "arn:aws:scheduler:eu-central-1:KONTO_ID:schedule/default/filament-tracker-dispatch"
+      ],
+      "Condition": {
+        "Bool": {
+          "aws:MultiFactorAuthPresent": "true"
+        },
+        "DateLessThan": {
+          "aws:CurrentTime": "ENDE_UTC"
+        }
+      }
+    },
+    {
+      "Sid": "AlertTopic",
+      "Effect": "Allow",
+      "Action": [
+        "sns:CreateTopic",
+        "sns:GetTopicAttributes",
+        "sns:SetTopicAttributes",
+        "sns:Subscribe",
+        "sns:ListSubscriptionsByTopic",
+        "sns:Publish",
+        "sns:ListTagsForResource"
+      ],
+      "Resource": "arn:aws:sns:eu-central-1:KONTO_ID:filament-tracker-alerts",
+      "Condition": {
+        "Bool": {
+          "aws:MultiFactorAuthPresent": "true"
+        },
+        "DateLessThan": {
+          "aws:CurrentTime": "ENDE_UTC"
+        }
+      }
+    },
+    {
+      "Sid": "TrackerAlarms",
+      "Effect": "Allow",
+      "Action": [
+        "cloudwatch:PutMetricAlarm",
+        "cloudwatch:EnableAlarmActions",
+        "cloudwatch:DisableAlarmActions",
+        "cloudwatch:ListTagsForResource"
+      ],
+      "Resource": [
+        "arn:aws:cloudwatch:eu-central-1:KONTO_ID:alarm:ft-*",
+        "arn:aws:cloudwatch:eu-central-1:KONTO_ID:alarm:filament-tracker-heartbeat"
+      ],
+      "Condition": {
+        "Bool": {
+          "aws:MultiFactorAuthPresent": "true"
+        },
+        "DateLessThan": {
+          "aws:CurrentTime": "ENDE_UTC"
+        }
+      }
+    }
+  ]
+}
