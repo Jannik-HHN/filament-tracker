@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 710" role="img" aria-labelledby="title desc">
-<title id="title">Filament Tracker · Systemarchitektur</title>
+<title id="title">ReSpool · Systemarchitektur</title>
 <desc id="desc">EventBridge startet zwei Lambda-Funktionen. Die erste liest den Shop und speichert Messungen in DynamoDB. Die zweite liefert neue Verfügbarkeiten über FCM. Android gleicht sich über die geschützte API mit DynamoDB ab.</desc>
 <defs>
  <style>
@@ -16,7 +16,7 @@
  <marker id="green" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#08735e"/></marker>
 </defs>
 <rect width="1180" height="710" rx="20" fill="#f8fafc"/>
-<text x="34" y="52" class="title">Filament Tracker</text>
+<text x="34" y="52" class="title">ReSpool</text>
 <text x="34" y="82" class="hint">Gemeinsame Messungen im EU-Shop · persönliche Auswahl auf Android</text>
 <path d="M303 107 H878 Q898 107 898 127 V280 Q898 300 918 300 H1140 Q1160 300 1160 320 V619 Q1160 639 1140 639 H303 Q283 639 283 619 V127 Q283 107 303 107 Z" fill="#eaf1f7" stroke="#c6d6df"/>
 <text x="307" y="140" class="k">AWS · FRANKFURT</text>

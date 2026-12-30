@@ -25,7 +25,7 @@
       }
     },
     {
-      "Sid": "ManageTrackerRoles",
+      "Sid": "ManageReSpoolRoles",
       "Effect": "Allow",
       "Action": [
         "iam:CreateRole",
@@ -40,12 +40,12 @@
         "iam:UpdateAssumeRolePolicy"
       ],
       "Resource": [
-        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-poll",
-        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-dispatch",
-        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-api",
-        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-scheduler",
-        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-phone",
-        "arn:aws:iam::ACCOUNT_ID:role/service-role/filament-tracker-phone"
+        "arn:aws:iam::ACCOUNT_ID:role/respool-poll",
+        "arn:aws:iam::ACCOUNT_ID:role/respool-dispatch",
+        "arn:aws:iam::ACCOUNT_ID:role/respool-api",
+        "arn:aws:iam::ACCOUNT_ID:role/respool-scheduler",
+        "arn:aws:iam::ACCOUNT_ID:role/respool-phone",
+        "arn:aws:iam::ACCOUNT_ID:role/service-role/respool-phone"
       ],
       "Condition": {
         "Bool": {
@@ -63,9 +63,9 @@
         "iam:PassRole"
       ],
       "Resource": [
-        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-poll",
-        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-dispatch",
-        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-api"
+        "arn:aws:iam::ACCOUNT_ID:role/respool-poll",
+        "arn:aws:iam::ACCOUNT_ID:role/respool-dispatch",
+        "arn:aws:iam::ACCOUNT_ID:role/respool-api"
       ],
       "Condition": {
         "Bool": {
@@ -86,7 +86,7 @@
         "iam:PassRole"
       ],
       "Resource": [
-        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-scheduler"
+        "arn:aws:iam::ACCOUNT_ID:role/respool-scheduler"
       ],
       "Condition": {
         "Bool": {
@@ -107,8 +107,8 @@
         "iam:PassRole"
       ],
       "Resource": [
-        "arn:aws:iam::ACCOUNT_ID:role/filament-tracker-phone",
-        "arn:aws:iam::ACCOUNT_ID:role/service-role/filament-tracker-phone"
+        "arn:aws:iam::ACCOUNT_ID:role/respool-phone",
+        "arn:aws:iam::ACCOUNT_ID:role/service-role/respool-phone"
       ],
       "Condition": {
         "Bool": {

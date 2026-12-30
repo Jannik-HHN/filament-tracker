@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "Filament Tracker"
+rootProject.name = "ReSpool"
 include(":app", ":shared", ":server")

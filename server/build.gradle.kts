@@ -21,7 +21,7 @@ configurations.all {
 }
 
 tasks.register<Zip>("lambdaZip") {
-    archiveFileName.set("tracker.zip")
+    archiveFileName.set("respool.zip")
     into("lib") {
         from(tasks.jar)
         from(configurations.runtimeClasspath)

@@ -1,6 +1,6 @@
-# Umsetzungskonzept: Server-Tracking mit Push (AWS + FCM)
+# ReSpool – Umsetzungskonzept für Server-Tracking mit Push (AWS + FCM)
 
-Stand: 29.12.2026 · Status: **Konzept, noch nicht umgesetzt**
+Stand: 29.12.2026 · **Historischer Entwurf** · Für die aktuelle Einrichtung gilt das [ReSpool-Handbuch](server-manuell.md).
 
 Ziel: Die Verfügbarkeit von Bambu-Lab-Filamenten im EU-Shop wird nicht mehr vom Handy
 (WorkManager), sondern von einem kleinen AWS-Server alle **10 Minuten** geprüft.
@@ -42,20 +42,20 @@ kein Server, kein Firebase, kein Konto ([README](../README.md#L4),
 
 | Bereich | Heute | Fundstelle |
 | --- | --- | --- |
-| Datenquelle | Ein HTTPS-GET je Produktfamilie, React-Flight-Daten aus `self.__next_f.push` | [ShopClient.kt L44-100, L136-139](../app/src/main/java/de/filamenttracker/data/ShopClient.kt#L44-L100) |
-| Verfügbarkeit/Menge | `available = !isSoldOut`; Menge `quantityLimitValue` → `maximum`, nur 1..99998, ausverkauft = 0 | [ShopClient.kt L85-88](../app/src/main/java/de/filamenttracker/data/ShopClient.kt#L85-L88) |
-| Familien | 25 feste Familien (17 PLA, 4 PETG, 4 TPU) + eigene Links | [Models.kt L40-72](../app/src/main/java/de/filamenttracker/data/Models.kt#L40-L72) |
+| Datenquelle | Ein HTTPS-GET je Produktfamilie, React-Flight-Daten aus `self.__next_f.push` | [ShopClient.kt L44-100, L136-139](../shared/src/main/kotlin/de/respool/data/ShopClient.kt#L44-L100) |
+| Verfügbarkeit/Menge | `available = !isSoldOut`; Menge `quantityLimitValue` → `maximum`, nur 1..99998, ausverkauft = 0 | [ShopClient.kt L85-88](../shared/src/main/kotlin/de/respool/data/ShopClient.kt#L85-L88) |
+| Familien | 25 feste Familien (17 PLA, 4 PETG, 4 TPU) + eigene Links | [Models.kt L40-72](../app/src/main/java/de/respool/data/Models.kt#L40-L72) |
 | Antwortgröße | 223–272 KB gzip, 1,2–2,1 MB entpackt je Familie | [README L63-66](../README.md#L63-L66) |
-| Rate-Limit | Live-Test pausiert 3 s zwischen Seitenabrufen | [ShopParserTest.kt L106](../app/src/test/java/de/filamenttracker/data/ShopParserTest.kt#L106) |
-| Scheduling | WorkManager periodisch 20/30/60/120 min (technisch min. 15 min), Doze-abhängig | [Tracking.kt L83-104, L247-257](../app/src/main/java/de/filamenttracker/Tracking.kt#L247-L257) |
-| Prüfung | Gruppierung nach Familie, Fehler/fehlende Variante ≠ ausverkauft | [Tracking.kt L169-215](../app/src/main/java/de/filamenttracker/Tracking.kt#L169-L215) |
-| Meldelogik | `shouldNotify(previous, available) = available && previous != true`; `previous`/`pending` je Watch | [Models.kt L35](../app/src/main/java/de/filamenttracker/data/Models.kt#L35), [TrackerStore.kt L165-201](../app/src/main/java/de/filamenttracker/data/TrackerStore.kt#L165-L201) |
-| Benachrichtigung | Kanal `restock`, Tag = Varianten-ID, Antippen öffnet Shop-URL | [Tracking.kt L106-153](../app/src/main/java/de/filamenttracker/Tracking.kt#L106-L153) |
-| Historie | SQLite `samples`, 30 Tage, jede Messung eine Zeile | [TrackerStore.kt L25-32, L155-163](../app/src/main/java/de/filamenttracker/data/TrackerStore.kt#L155-L163) |
-| Diagramm | Stufenlinie, Lücke bei Abstand > 2 × Intervall, Fehler als rote Punkte; Bereiche 8 h/24 h/7 d/30 d | [Components.kt L133-282](../app/src/main/java/de/filamenttracker/Components.kt#L133-L282), [MainActivity.kt L478-494](../app/src/main/java/de/filamenttracker/MainActivity.kt#L478-L494) |
-| Auswahl | Varianten werden live aus dem Shop geladen, Farbmuster clientseitig (`BitmapFactory`) | [TrackerViewModel.kt L50-82](../app/src/main/java/de/filamenttracker/TrackerViewModel.kt#L50-L82), [Swatch.kt L52-78](../app/src/main/java/de/filamenttracker/data/Swatch.kt#L52-L78) |
+| Rate-Limit | Live-Test pausiert 3 s zwischen Seitenabrufen | [ShopParserTest.kt L106](../shared/src/test/kotlin/de/respool/data/ShopParserTest.kt#L106) |
+| Scheduling | WorkManager periodisch 20/30/60/120 min (technisch min. 15 min), Doze-abhängig | [Tracking.kt L83-104, L247-257](../app/src/main/java/de/respool/Tracking.kt#L247-L257) |
+| Prüfung | Gruppierung nach Familie, Fehler/fehlende Variante ≠ ausverkauft | [Tracking.kt L169-215](../app/src/main/java/de/respool/Tracking.kt#L169-L215) |
+| Meldelogik | `shouldNotify(previous, available) = available && previous != true`; `previous`/`pending` je Watch | [Models.kt L35](../app/src/main/java/de/respool/data/Models.kt#L35), [ReSpoolStore.kt L165-201](../app/src/main/java/de/respool/data/ReSpoolStore.kt#L165-L201) |
+| Benachrichtigung | Kanal `restock`, Tag = Varianten-ID, Antippen öffnet Shop-URL | [Tracking.kt L106-153](../app/src/main/java/de/respool/Tracking.kt#L106-L153) |
+| Historie | SQLite `samples`, 30 Tage, jede Messung eine Zeile | [ReSpoolStore.kt L25-32, L155-163](../app/src/main/java/de/respool/data/ReSpoolStore.kt#L155-L163) |
+| Diagramm | Stufenlinie, Lücke bei Abstand > 2 × Intervall, Fehler als rote Punkte; Bereiche 8 h/24 h/7 d/30 d | [Components.kt L133-282](../app/src/main/java/de/respool/Components.kt#L133-L282), [MainActivity.kt L478-494](../app/src/main/java/de/respool/MainActivity.kt#L478-L494) |
+| Auswahl | Varianten werden live aus dem Shop geladen, Farbmuster clientseitig (`BitmapFactory`) | [ReSpoolViewModel.kt L50-82](../app/src/main/java/de/respool/ReSpoolViewModel.kt#L50-L82), [Swatch.kt L52-78](../app/src/main/java/de/respool/data/Swatch.kt#L52-L78) |
 
-Wichtig für die Wiederverwendung: `ShopParser` ([ShopClient.kt L16-121](../app/src/main/java/de/filamenttracker/data/ShopClient.kt#L16-L121))
+Wichtig für die Wiederverwendung: `ShopParser` ([ShopClient.kt L16-121](../shared/src/main/kotlin/de/respool/data/ShopClient.kt#L16-L121))
 hängt nur von Gson und `okhttp3.HttpUrl` ab, **nicht von Android**. `Swatch.sample` ist reines Kotlin,
 `SwatchLoader` dagegen Android-gebunden.
 
@@ -119,7 +119,7 @@ Schreib- und Lesekapazität für Diagramme sprengt 25 RCU/WCU bzw. verlängert d
 | --- | --- | --- |
 | Shop abrufen & parsen | `TrackingEngine.check` | **Server** (Poller) |
 | 10-min-Takt | WorkManager | **Server** (EventBridge Scheduler) |
-| Zustand/Restock-Erkennung | `TrackerStore.recordInternal` | **Server** (global je Variante) |
+| Zustand/Restock-Erkennung | `ReSpoolStore.recordInternal` | **Server** (global je Variante) |
 | Historie (Speicher, Aufbewahrung) | SQLite 30 Tage | **Server**; App hält nur Cache |
 | Abos je Nutzer, Pausieren | Tabelle `watches` | **Server** (`SUBS`); App spiegelt |
 | Push versenden | lokal `NotificationManager` | **Server** (Outbox → FCM) |
@@ -141,7 +141,7 @@ Schreib- und Lesekapazität für Diagramme sprengt 25 RCU/WCU bzw. verlängert d
 EventBridge Scheduler ── cron(0/10 * * * ? *) ──► Lambda "poller" (512 MiB, Timeout 300 s)
                                                     │  1 Request je Familie, Pause p
                                                     ├──► eu.store.bambulab.com
-                                                    ├──► DynamoDB "filament-tracker"
+                                                    ├──► DynamoDB "respool"
                                                     └──► FCM HTTP v1 (Outbox abarbeiten)
 Android-App ── HTTPS + Bearer (Cognito Access Token) ──► Lambda Function URL "api" (256–512 MiB)
                                                     └──► DynamoDB (Lesen, Abos, Geräte)
@@ -175,7 +175,7 @@ Alternative ohne S3: Terraform/OpenTofu mit direktem Zip-Upload und lokalem Stat
 
 ## 6. Datenmodell (DynamoDB)
 
-Eine Tabelle `filament-tracker`, Schlüssel `pk` (String), `sk` (String), TTL-Attribut `expiresAt`,
+Eine Tabelle `respool`, Schlüssel `pk` (String), `sk` (String), TTL-Attribut `expiresAt`,
 PROVISIONED 10 RCU / 10 WCU, kein GSI, kein Scan in Laufzeitpfaden, Löschschutz an.
 
 | pk | sk | Inhalt | Schreiber |
@@ -193,7 +193,7 @@ Erläuterungen:
 
 - `a` = zuletzt gemeldete Verfügbarkeit, `k` = **letzter bestätigter** Zustand (nur von
   erfolgreichen Messungen gesetzt, nie von Fehlern/fehlenden Varianten) – entspricht dem heutigen
-  `previous` ([TrackerStore.kt L183-188](../app/src/main/java/de/filamenttracker/data/TrackerStore.kt#L183-L188)).
+  `previous` ([ReSpoolStore.kt L183-188](../app/src/main/java/de/respool/data/ReSpoolStore.kt#L183-L188)).
 - `SUBS`/`DEVS` als **eine Partition** ist bewusst für ≤ ~10 Nutzer ausgelegt: ein Query liefert alle
   Abos/Geräte. Bei mehr Nutzern umstellen auf `VAR#<id>/SUB#<user>`.
 - `registration.kind` deckt den laufenden Übergang FCM-Token → Firebase Installation ID (FID) ab;
@@ -220,7 +220,7 @@ Ein Lauf:
 2. `FAMILIES` (aktiv) laden; Reihenfolge stabil.
 3. Je Familie **sequenziell**:
    1. `GET https://eu.store.bambulab.com/de/products/<slug>?skr=yes` mit den bestehenden
-      Headern/Limits ([ShopClient.kt L144-172](../app/src/main/java/de/filamenttracker/data/ShopClient.kt#L144-L172)),
+      Headern/Limits ([ShopClient.kt L144-172](../shared/src/main/kotlin/de/respool/data/ShopClient.kt#L144-L172)),
       Timeout 20 s, kein Retry innerhalb des Laufs.
    2. Parsen mit `ShopParser` aus `:shared`.
    3. Fehler (HTTP, Parse, Timeout): Slot `E`, `lastError` setzen, **keine** Variantenänderung,
@@ -255,7 +255,7 @@ Rekonstruktion einer Varianten-Zeitreihe (Funktion in `:shared`, auf Server und 
 
 Die API liefert das Ergebnis lauflängenkodiert (RLE); die App expandiert es in die bestehende
 `Sample`-Liste. Damit bleibt `HistoryChart` fast unverändert; `maxGap` = 2 × 10 min = 20 min.
-Die Statistik „X von Y Prüfungen verfügbar“ ([MainActivity.kt L489-494](../app/src/main/java/de/filamenttracker/MainActivity.kt#L489-L494))
+Die Statistik „X von Y Prüfungen verfügbar“ ([MainActivity.kt L489-494](../app/src/main/java/de/respool/MainActivity.kt#L489-L494))
 funktioniert weiter, weil jeder `O`/`E`-Slot einer Messung entspricht.
 
 ---
@@ -266,7 +266,7 @@ funktioniert weiter, weil jeder `O`/`E`-Slot einer Messung entspricht.
 
 1. Push **nur** beim Übergang **bestätigt ausverkauft → verfügbar** (`k == false`, jetzt `true`).
 2. Kein Push beim Abonnieren eines bereits verfügbaren Filaments (Abweichung vom heutigen
-   Verhalten, [Models.kt L35](../app/src/main/java/de/filamenttracker/data/Models.kt#L35); die App zeigt den Status sofort).
+   Verhalten, [Models.kt L35](../app/src/main/java/de/respool/data/Models.kt#L35); die App zeigt den Status sofort).
 3. Kein Push für neu im Shop erschienene Varianten (`k == null`).
 4. Fehler/fehlende Variante zwischen zwei Messungen setzen nichts zurück: verfügbar → Fehler →
    verfügbar ergibt **keinen** Push.
@@ -323,7 +323,7 @@ funktioniert weiter, weil jeder `O`/`E`-Slot einer Messung entspricht.
 | `POST /v1/families` | eigenen EU-Produktlink vorschlagen | Validierung mit `ShopParser.slug`, max. 40 Familien gesamt, Aufnahme beim nächsten Poll |
 
 Eingaben strikt prüfen (Varianten-ID numerisch, Slug-Regex aus
-[ShopClient.kt L17-42](../app/src/main/java/de/filamenttracker/data/ShopClient.kt#L17-L42)),
+[ShopClient.kt L17-42](../shared/src/main/kotlin/de/respool/data/ShopClient.kt#L17-L42)),
 Antworten gzip, kein CORS.
 
 ### Authentifizierung – Baseline
@@ -472,20 +472,20 @@ Upgrade auf den Paid Plan nötig (sonst Sperrung); das bedeutet nicht automatisc
 | Stelle | Änderung |
 | --- | --- |
 | [settings.gradle.kts](../settings.gradle.kts) | Module `:shared` (Kotlin/JVM) und `:server` aufnehmen |
-| [ShopClient.kt L16-121](../app/src/main/java/de/filamenttracker/data/ShopClient.kt#L16-L121), [Models.kt](../app/src/main/java/de/filamenttracker/data/Models.kt) | `ShopParser`, `ShopVariant`, `Sample`, `FilamentFamily`, Restock-Regel, Slot-/RLE-Logik nach `:shared`; `ShopClient` bleibt nur für Swatch-Downloads in der App |
+| [ShopClient.kt L16-121](../shared/src/main/kotlin/de/respool/data/ShopClient.kt#L16-L121), [Models.kt](../app/src/main/java/de/respool/data/Models.kt) | `ShopParser`, `ShopVariant`, `Sample`, `FilamentFamily`, Restock-Regel, Slot-/RLE-Logik nach `:shared`; `ShopClient` bleibt nur für Swatch-Downloads in der App |
 | [app/build.gradle.kts](../app/build.gradle.kts) | Firebase BoM + `firebase-messaging` (stabile Version bei Umsetzung prüfen), Google-Services-Plugin, AppAuth. **Kein** Capacitor – die App ist nativ, daher direkt das Firebase-Android-SDK |
 | [AndroidManifest.xml](../app/src/main/AndroidManifest.xml) | `FirebaseMessagingService`, Meta-Daten für Standardkanal `restock` und Standard-Icon; Redirect-Activity für OAuth |
 | neu `ApiClient` (OkHttp ist vorhanden) | Bearer-Token, Refresh, gzip, Endpunkte aus Abschnitt 9 |
 | neu `PushService` | `onNewToken` → `PUT /v1/me/devices/{installationId}`; `onMessageReceived` (Vordergrund) → `StockNotifications.post` |
-| [Tracking.kt L106-153](../app/src/main/java/de/filamenttracker/Tracking.kt#L106-L153) | Kanal bleibt; Antippen eines Server-Pushs öffnet die App mit Extras `variantId`/`url`, die App öffnet den Shop wie heute |
-| [Tracking.kt L156-288](../app/src/main/java/de/filamenttracker/Tracking.kt#L156-L288), [L83-104](../app/src/main/java/de/filamenttracker/Tracking.kt#L83-L104) | `TrackingEngine`, `TrackingScheduler`, `StockWorker`, `ScheduleSettings` entfernen (nach der Migrationsphase) |
-| [TrackerStore.kt](../app/src/main/java/de/filamenttracker/data/TrackerStore.kt) | wird Cache: `watches` = Spiegel der Abos, `samples` = Cache der Server-Historie (beim Sync je Variante ersetzt); `previous`/`pending` entfallen; Schema 3 mit Migration |
-| [TrackerViewModel.kt](../app/src/main/java/de/filamenttracker/TrackerViewModel.kt) | Sync beim Start/Wiedereintritt; `load` → Katalog vom Server; `select/toggle/remove` → API; `refresh` = Server neu laden |
-| [MainActivity.kt L290-358](../app/src/main/java/de/filamenttracker/MainActivity.kt#L290-L358) | Intervall- und WLAN-Einstellung entfernen; Anzeige „Server zuletzt geprüft um …“; Login/Logout |
-| [MainActivity.kt L238-252](../app/src/main/java/de/filamenttracker/MainActivity.kt#L238-L252) | Entfernen-Dialog: Historie bleibt auf dem Server |
-| [MainActivity.kt L529-567](../app/src/main/java/de/filamenttracker/MainActivity.kt#L529-L567) | Picker aus dem Katalog; eigener Link → `POST /v1/families` |
-| [Components.kt L133-134](../app/src/main/java/de/filamenttracker/Components.kt#L133-L134) | `intervalMinutes` = Serverwert (10) |
-| [NetworkSettings.kt](../app/src/main/java/de/filamenttracker/NetworkSettings.kt) | entfällt nach der Migration |
+| [Tracking.kt L106-153](../app/src/main/java/de/respool/Tracking.kt#L106-L153) | Kanal bleibt; Antippen eines Server-Pushs öffnet die App mit Extras `variantId`/`url`, die App öffnet den Shop wie heute |
+| [Tracking.kt L156-288](../app/src/main/java/de/respool/Tracking.kt#L156-L288), [L83-104](../app/src/main/java/de/respool/Tracking.kt#L83-L104) | `TrackingEngine`, `TrackingScheduler`, `StockWorker`, `ScheduleSettings` entfernen (nach der Migrationsphase) |
+| [ReSpoolStore.kt](../app/src/main/java/de/respool/data/ReSpoolStore.kt) | wird Cache: `watches` = Spiegel der Abos, `samples` = Cache der Server-Historie (beim Sync je Variante ersetzt); `previous`/`pending` entfallen; Schema 3 mit Migration |
+| [ReSpoolViewModel.kt](../app/src/main/java/de/respool/ReSpoolViewModel.kt) | Sync beim Start/Wiedereintritt; `load` → Katalog vom Server; `select/toggle/remove` → API; `refresh` = Server neu laden |
+| [MainActivity.kt L290-358](../app/src/main/java/de/respool/MainActivity.kt#L290-L358) | Intervall- und WLAN-Einstellung entfernen; Anzeige „Server zuletzt geprüft um …“; Login/Logout |
+| [MainActivity.kt L238-252](../app/src/main/java/de/respool/MainActivity.kt#L238-L252) | Entfernen-Dialog: Historie bleibt auf dem Server |
+| [MainActivity.kt L529-567](../app/src/main/java/de/respool/MainActivity.kt#L529-L567) | Picker aus dem Katalog; eigener Link → `POST /v1/families` |
+| [Components.kt L133-134](../app/src/main/java/de/respool/Components.kt#L133-L134) | `intervalMinutes` = Serverwert (10) |
+| [NetworkSettings.kt](../app/src/main/java/de/respool/NetworkSettings.kt) | entfällt nach der Migration |
 | [README.md](../README.md) | L4, L19-25, L28, L39-110, L189-215, L217-221 (Datenschutz: Server speichert E-Mail, Abos, FCM-Token; der Shop sieht die AWS-IP statt der Nutzer-IP) |
 
 Zugangsdaten: `google-services.json` enthält keine Server-Secrets, gehört aber nicht in ein
@@ -557,7 +557,7 @@ Zugangsdaten: `google-services.json` enthält keine Server-Secrets, gehört aber
 4. Nach stabilem Server-Betrieb (≥ 1 Woche ohne Ausfall): lokalen Worker abbestellen
    (`cancelUniqueWork("stock-periodic")`), Code und Einstellungen entfernen, Schema 3.
 5. README und Tests aktualisieren (`TrackingSchedulerTest`, `WifiNetworkPolicyTest` entfallen bzw.
-   werden ersetzt; `TrackerStoreTest`, `StockNotificationsTest`, `MainActivityTest` anpassen).
+   werden ersetzt; `ReSpoolStoreTest`, `StockNotificationsTest`, `MainActivityTest` anpassen).
 - **Akzeptanz:** Upgrade von Schema 2 ohne Absturz, Abos vollständig übertragen, kein doppelter
   Alarm (lokal + Server) während der Übergangsphase.
 

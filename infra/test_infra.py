@@ -17,7 +17,7 @@ class InfraTest(unittest.TestCase):
         self.role = "arn:aws:iam::111122223333:role/test"
 
     def test_seed(self):
-        models = ROOT / "shared/src/main/kotlin/de/filamenttracker/data/ShopModels.kt"
+        models = ROOT / "shared/src/main/kotlin/de/respool/data/ShopModels.kt"
         self.assertEqual(set(FAMILIES), set(re.findall(r'FilamentFamily\(".*?", "(.*?)"\)', models.read_text())))
         self.assertEqual(17, sum(f["enabled"] for f in FAMILIES.values()))
         table = Mock()
@@ -28,15 +28,20 @@ class InfraTest(unittest.TestCase):
 
     def test_android_project_matches_dispatch(self):
         config = {"project_info": {"project_id": "expected"}, "client": [
-            {"client_info": {"android_client_info": {"package_name": "de.filamenttracker"}}}]}
+            {"client_info": {"android_client_info": {"package_name": "de.respool"}}}]}
         verify_firebase(config, "expected")
         with self.assertRaises(ValueError):
             verify_firebase(config, "different")
         with self.assertRaises(ValueError):
             verify_firebase({**config, "client": []}, "expected")
+        other = {"client_info": {"android_client_info": {"package_name": "de.example"}}}
+        with self.assertRaisesRegex(ValueError, "de.respool"):
+            verify_firebase({**config, "client": [other]}, "expected")
+        verify_firebase({**config, "client": [other, *config["client"]]}, "expected")
 
     def test_template(self):
         resources = template()["Resources"]
+        self.assertEqual(["de.respool:/callback"], resources["Android"]["Properties"]["CallbackURLs"])
         self.assertFalse(resources["Identities"]["Properties"]["AllowUnauthenticatedIdentities"])
         self.assertEqual("PROVISIONED", resources["Data"]["Properties"]["BillingMode"])
         for role in ["PollRole", "DispatchRole", "ApiRole"]:
@@ -50,7 +55,7 @@ class InfraTest(unittest.TestCase):
         with Stubber(lam) as stub:
             stub.add_client_error("get_function_configuration", "ResourceNotFoundException")
             stub.add_response("create_function", {}, dict(FunctionName=function("Poll"), Role=self.role,
-                Runtime="java21", Handler="de.filamenttracker.server.PollHandler", Timeout=90,
+                Runtime="java21", Handler="de.respool.server.PollHandler", Timeout=90,
                 Environment=ANY, MemorySize=512, Code={"ZipFile": b"test"}))
             stub.add_response("get_function", {"Configuration": {"State": "Active"}})
             stub.add_response("put_function_event_invoke_config", {})

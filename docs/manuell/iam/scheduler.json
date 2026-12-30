@@ -5,8 +5,8 @@
       "Effect": "Allow",
       "Action": "lambda:InvokeFunction",
       "Resource": [
-        "arn:aws:lambda:eu-central-1:ACCOUNT_ID:function:filament-tracker-poll",
-        "arn:aws:lambda:eu-central-1:ACCOUNT_ID:function:filament-tracker-dispatch"
+        "arn:aws:lambda:eu-central-1:ACCOUNT_ID:function:respool-poll",
+        "arn:aws:lambda:eu-central-1:ACCOUNT_ID:function:respool-dispatch"
       ]
     }
   ]

@@ -7,7 +7,7 @@
         "logs:CreateLogStream",
         "logs:PutLogEvents"
       ],
-      "Resource": "arn:aws:logs:eu-central-1:ACCOUNT_ID:log-group:/aws/lambda/filament-tracker-api:*"
+      "Resource": "arn:aws:logs:eu-central-1:ACCOUNT_ID:log-group:/aws/lambda/respool-api:*"
     },
     {
       "Effect": "Allow",
@@ -15,7 +15,7 @@
         "dynamodb:GetItem",
         "dynamodb:Query"
       ],
-      "Resource": "arn:aws:dynamodb:eu-central-1:ACCOUNT_ID:table/filament-tracker",
+      "Resource": "arn:aws:dynamodb:eu-central-1:ACCOUNT_ID:table/respool",
       "Condition": {
         "ForAllValues:StringLike": {
           "dynamodb:LeadingKeys": [
@@ -40,7 +40,7 @@
         "dynamodb:PutItem",
         "dynamodb:DeleteItem"
       ],
-      "Resource": "arn:aws:dynamodb:eu-central-1:ACCOUNT_ID:table/filament-tracker",
+      "Resource": "arn:aws:dynamodb:eu-central-1:ACCOUNT_ID:table/respool",
       "Condition": {
         "ForAllValues:StringLike": {
           "dynamodb:LeadingKeys": [

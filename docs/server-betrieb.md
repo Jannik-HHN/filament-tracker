@@ -1,4 +1,4 @@
-# Filament Tracker einrichten und betreiben
+# ReSpool einrichten und betreiben
 
 **Manuelle Einrichtung gewünscht?** Die [Schritt-für-Schritt-Anleitung für die Konsole](server-manuell.md) enthält alle IAM-Richtlinien, DynamoDB-Einträge und Prüfungen. Die folgenden Skriptbefehle setzen eine separate, von CloudFormation verwaltete Installation voraus. Beide Wege für dieselben Ressourcen getrennt halten.
 
@@ -19,17 +19,19 @@ source infra/.venv/bin/activate
 python -m pip install -r infra/requirements.txt
 python infra/deploy.py check
 python infra/test_infra.py
-python infra/stack.py > /tmp/filament-tracker.json
-cfn-lint -r eu-central-1 -t /tmp/filament-tracker.json
+python infra/stack.py > /tmp/respool.json
+cfn-lint -r eu-central-1 -t /tmp/respool.json
 ```
 
-Der Server liegt in `server/build/distributions/tracker.zip`, das Debug-APK in `app/build/outputs/apk/debug/app-debug.apk`. Die Tests für den echten EU-Shop und für DynamoDB Local sind separat zuschaltbar. Der lokale DynamoDB-Test arbeitet nur auf `127.0.0.1:18088` mit Dummy-Zugangsdaten. Für diesen Test [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html) in einem eigenen Verzeichnis entpacken und dort in einem separaten Terminal starten.
+Der Server liegt in `server/build/distributions/respool.zip`, das Debug-APK in `app/build/outputs/apk/debug/app-debug.apk`. Die Tests für den echten EU-Shop und für DynamoDB Local sind separat zuschaltbar. Der lokale DynamoDB-Test arbeitet nur auf `127.0.0.1:18088` mit Dummy-Zugangsdaten. Für diesen Test [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html) in einem eigenen Verzeichnis entpacken und dort in einem separaten Terminal starten.
 
 ```bash
 java -Djava.library.path=./DynamoDBLocal_lib -jar DynamoDBLocal.jar -inMemory -sharedDb -disableTelemetry -port 18088
 ```
 
 Dann im Projekt `DYNAMODB_LOCAL=1 ./gradlew :server:test` ausführen und den temporären Dienst beenden. Der Integrationstest richtet fünf parallele Testkonten mit unterschiedlichen Farben ein und prüft, dass jedes Konto nur die eigenen Messungen und Meldungen erhält. Die Tests simulieren den Push-Anbieter. Ein echtes Telefon und die eingerichteten Cloud-Dienste sind für die endgültige Abnahme erforderlich.
+
+Falls der Offline-Check eine vorhandene Datei mit einem anderen Android-Paket meldet, registriere `de.respool` wie in [Abschnitt 8.1](server-manuell.md#81-android-und-versandkonto) und lade die Konfiguration neu herunter. Der lokale Android-Build funktioniert auch vor diesem Schritt.
 
 Mit `python infra/deploy.py check --firebase-project my-firebase-project` lässt sich zusätzlich prüfen, ob eine vorhandene `app/google-services.json` zum Android-Paket und zum gewünschten Projekt passt. Auch dieser Befehl arbeitet offline. Die Android-Konfiguration allein aktiviert das Server-Tracking noch nicht.
 
@@ -39,12 +41,12 @@ Mit `python infra/deploy.py check --firebase-project my-firebase-project` lässt
 
 1. AWS-Konto, verfügbare Freikontingente, Region und Shop-Nutzungsbedingungen prüfen. Keine regelmäßigen Abrufe bei fehlender Freigabe. Die [Kostenschätzung](server-tracking-konzept-v2.md#7-kapazität-und-kosten) ist ein Modell. Zusätzliche Abfragen beim Erstabgleich oder umfangreiche Abos erhöhen die API-Nutzung. Die Budgetwarnung ist keine Ausgabensperre. Die lokale Testdatenbank bildet die AWS-Kapazitätsgrenzen nicht nach. Die API liest auch die Historie konsistent. Die Leselast kann daher höher liegen als im Rechenbeispiel mit späterer Konsistenz.
 2. [AWS CLI mit SSO](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html) einrichten. Ein Betreiberprofil mit Rechten für CloudFormation, die genannten Ressourcen, IAM PassRole, Lambda, Scheduler und Budgets verwenden. Keine AWS-Schlüssel in die App oder das Repository schreiben. Die AWS-Konto-ID für die folgenden Befehle bewusst aus dem gewünschten Konto übernehmen. Bei Abweichung vom aktuellen Profil bricht das Skript ab.
-3. In der [Firebase-Konsole](https://console.firebase.google.com/) eine Android-App für `de.filamenttracker` registrieren. Die Datei `google-services.json` unter `app/google-services.json` ablegen. Die FCM HTTP v1 API aktivieren und einen gesonderten Dienstaccount mit der Rolle [Firebase Cloud Messaging API Admin](https://firebase.google.com/docs/cloud-messaging/send/v1-api) für dieses Projekt anlegen. Google Analytics wird nicht benötigt. FCM verwendet die [registrierte Firebase Installation ID](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids).
-4. Für Updates auf vorhandenen Smartphones denselben Android-Signaturschlüssel wie bei der bisherigen Installation verwenden. Eine Deinstallation löscht die lokale Historie. Kein Downgrade auf eine App mit älterem Datenbankschema.
+3. In der [Firebase-Konsole](https://console.firebase.google.com/) eine Android-App für `de.respool` registrieren. Die Datei `google-services.json` unter `app/google-services.json` ablegen. Die FCM HTTP v1 API aktivieren und einen gesonderten Dienstaccount mit der Rolle [Firebase Cloud Messaging API Admin](https://firebase.google.com/docs/cloud-messaging/send/v1-api) für dieses Projekt anlegen. Google Analytics wird nicht benötigt. FCM verwendet die [registrierte Firebase Installation ID](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids).
+4. Android installiert `de.respool` als eigene App. Die lokale Auswahl und Historie der Vorgänger-App bleiben dort. Wähle die Filamente in ReSpool erneut aus. Für spätere Updates von ReSpool denselben Android-Signaturschlüssel verwenden. Eine Deinstallation löscht die lokale Historie. Kein Downgrade auf eine App mit älterem Datenbankschema.
 5. Die folgende Beispielsitzung verwendet Platzhalter. Sie läuft aus dem Projektstamm in der aktivierten Python-Umgebung.
 
 ```bash
-export AWS_PROFILE=tracker
+export AWS_PROFILE=respool
 export AWS_DEFAULT_REGION=eu-central-1
 aws sso login --profile "$AWS_PROFILE"
 aws sts get-caller-identity
@@ -63,18 +65,18 @@ Der erste Aufruf erstellt die Infrastruktur, lädt das lokale ZIP hoch und schre
 **Bevorzugt mit kurzlebigen Zugangsdaten arbeiten.** Nach dem ersten Deployment mit ausgeschalteten Zeitplänen in Google Cloud eine [Workload Identity Federation für AWS](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-other-clouds) einrichten. Den AWS-Anbieter auf das richtige Konto und per Attributbedingung auf die ausgegebene Versandrolle eingrenzen. Nur dieser Rolle die Übernahme des FCM-Dienstkontos über `roles/iam.workloadIdentityUser` erlauben. Die IAM Service Account Credentials API und Security Token Service API aktivieren. Eine von Google generierte AWS-Konfiguration mit Service-Account-Impersonation verwenden. Nur vertrauenswürdige Konfigurationsdateien akzeptieren. Der Schlüssel des Google-Dienstkontos wird dabei nicht exportiert.
 
 ```bash
-WIF="$HOME/tracker/aws-wif.json"
+WIF="$HOME/respool/aws-wif.json"
 python infra/deploy.py deploy --account "$ACCOUNT" --email "$ADMIN" --firebase-project "$PROJECT" --wif "$WIF"
 ```
 
 Bei allen späteren Updates `--wif` wieder angeben. Ohne diese Option verwendet die Versandfunktion den folgenden alternativen Weg.
 
-**Alternative über SSM** · Nur wenn kein Identitätsverbund eingerichtet wird, die JSON-Schlüsseldatei des Dienstkontos in der AWS-Konsole in der Region Frankfurt als Standard-Parameter vom Typ `SecureString` unter `/filament-tracker/fcm` mit AWS-verwaltetem Schlüssel hinterlegen. Maximal 4 KB. Diese private Datei unterscheidet sich von der Android-Datei `google-services.json`. Sie gehört weder ins Projekt noch in Befehlsargumente, APK oder Logs. Die Versandfunktion liest den Parameter erst bei einer Nachricht und hält die Anmeldedaten im laufenden Prozess. Bei Rotation die Funktion neu bereitstellen, einen Test durchführen und erst dann den alten Schlüssel entziehen.
+**Alternative über SSM** · Nur wenn kein Identitätsverbund eingerichtet wird, die JSON-Schlüsseldatei des Dienstkontos in der AWS-Konsole in der Region Frankfurt als Standard-Parameter vom Typ `SecureString` unter `/respool/fcm` mit AWS-verwaltetem Schlüssel hinterlegen. Maximal 4 KB. Diese private Datei unterscheidet sich von der Android-Datei `google-services.json`. Sie gehört weder ins Projekt noch in Befehlsargumente, APK oder Logs. Die Versandfunktion liest den Parameter erst bei einer Nachricht und hält die Anmeldedaten im laufenden Prozess. Bei Rotation die Funktion neu bereitstellen, einen Test durchführen und erst dann den alten Schlüssel entziehen.
 
 ## 4. Erste Messung und App
 
-1. Die beiden Zeitpläne bleiben zunächst aus. In DynamoDB in `filament-tracker` per Query die Partition `FAMILY_CONFIG` öffnen. Jede Zeile enthält einen Slug als Sortierschlüssel, den Namen und das boolesche Feld `enabled`. Für einen kleinen Pilotbetrieb nicht benötigte Familien ausschalten. Die API hat kein Recht, diese Freigaben zu ändern.
-2. Nach Freigabe des Shop-Zugriffs kann ein einzelner Test in der Lambda-Konsole unter `filament-tracker-poll` erfolgen. Das Ereignis enthält `{"scheduledTime":"2026-12-29T12:00:00Z"}`. **Den Beispielzeitpunkt ersetzen** durch den Beginn des aktuellen Zehn-Minuten-Intervalls in UTC. Nur in den ersten zwei Minuten dieses Intervalls ausführen. Die Reservierung verhindert eine zweite Messung desselben Intervalls. Im Protokoll stehen `done`, `failed`, `skipped` und `reason`. Der erste erfolgreiche Wert ist die Ausgangslage für spätere Wechsel.
+1. Die beiden Zeitpläne bleiben zunächst aus. In DynamoDB in `respool` per Query die Partition `FAMILY_CONFIG` öffnen. Jede Zeile enthält einen Slug als Sortierschlüssel, den Namen und das boolesche Feld `enabled`. Für einen kleinen Pilotbetrieb nicht benötigte Familien ausschalten. Die API hat kein Recht, diese Freigaben zu ändern.
+2. Nach Freigabe des Shop-Zugriffs kann ein einzelner Test in der Lambda-Konsole unter `respool-poll` erfolgen. Das Ereignis enthält `{"scheduledTime":"2026-12-29T12:00:00Z"}`. **Den Beispielzeitpunkt ersetzen** durch den Beginn des aktuellen Zehn-Minuten-Intervalls in UTC. Nur in den ersten zwei Minuten dieses Intervalls ausführen. Die Reservierung verhindert eine zweite Messung desselben Intervalls. Im Protokoll stehen `done`, `failed`, `skipped` und `reason`. Der erste erfolgreiche Wert ist die Ausgangslage für spätere Wechsel.
 3. Den eigenen Zugang und weitere Benutzer einzeln einladen. Der folgende Aufruf versendet eine echte Einladung an die angegebene Adresse. Nur für gewünschte Empfänger ausführen.
 
 ```bash
@@ -83,8 +85,8 @@ python infra/deploy.py invite --account "$ACCOUNT" --email "$ADMIN"
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-4. Die App mit beiden Konfigurationsdateien starten, Benachrichtigungen erlauben und „Anmelden“ auswählen. Die Anmeldung öffnet den Systembrowser. Ein temporäres Passwort beim ersten Login ersetzen. Die Rücksprungadresse ist `de.filamenttracker:/callback`. AppAuth verwendet Authorization Code mit PKCE. Der Client bezieht temporäre AWS-Zugangsdaten über den Identity Pool. Die API verlangt SigV4 und prüft das zusätzliche Cognito-Access-Token auf Signatur, Aussteller, App, Typ und Ablauf.
-5. Vorhandene lokale Abos und Pausen werden beim ersten Wechsel mit dem Server zusammengeführt. Bei Konflikten bleibt die vorhandene persönliche Serverauswahl maßgeblich. Bei ausgeschalteten oder unbekannten Familien bleiben bisherige Abos samt persönlicher Pause erhalten. Der Server vermerkt eine Freigabeanfrage und ruft sie erst nach Freigabe ab. Mit erfolgreicher Umstellung werden `stock-periodic` und `stock-manual` beendet. Ein gespeicherter Schalter verhindert ein erneutes Planen. Alte Messungen vor Beginn der Serverhistorie bleiben lokal bis zum Ablauf der 30 Tage.
+4. Die App mit beiden Konfigurationsdateien starten, Benachrichtigungen erlauben und „Anmelden“ auswählen. Die Anmeldung öffnet den Systembrowser. Ein temporäres Passwort beim ersten Login ersetzen. Die Rücksprungadresse ist `de.respool:/callback`. AppAuth verwendet Authorization Code mit PKCE. Der Client bezieht temporäre AWS-Zugangsdaten über den Identity Pool. Die API verlangt SigV4 und prüft das zusätzliche Cognito-Access-Token auf Signatur, Aussteller, App, Typ und Ablauf.
+5. Vorhandene lokale Abos und Pausen in ReSpool werden beim ersten Wechsel mit dem Server zusammengeführt. Bei Konflikten bleibt die vorhandene persönliche Serverauswahl maßgeblich. Bei ausgeschalteten oder unbekannten Familien bleiben bisherige Abos samt persönlicher Pause erhalten. Der Server vermerkt eine Freigabeanfrage und ruft sie erst nach Freigabe ab. Mit erfolgreicher Umstellung werden `stock-periodic` und `stock-manual` beendet. Ein gespeicherter Schalter verhindert ein erneutes Planen. Alte Messungen vor Beginn der Serverhistorie bleiben lokal bis zum Ablauf der 30 Tage.
 6. Erst wenn die Gerätebindung „Push aktiv“ meldet, mit dem Versandtest fortfahren. Ohne funktionierende Registrierung bleiben Status und Diagramme nutzbar. Die App meldet nur tatsächliche Wechsel von ausverkauft zu verfügbar. Pause und Fortsetzen, Mengenänderungen und der allererste Messwert lösen keine Meldung aus.
 
 ## 5. Regelbetrieb, Kontrolle und Stopp
@@ -103,7 +105,7 @@ Die Befehle sind getrennte Aktionen. `start` aktiviert Prüfung und Versand sowi
 - Mit zwei Konten eine gemeinsame und eine unterschiedliche Variante auswählen. Ein Nutzer pausiert die gemeinsame Variante. Synchronisierung und Diagramme nach erzwungenem Prozessende, WLAN-Ausfall und erneutem Öffnen prüfen. Zusätzlich mit fünf parallelen Sitzungen testen.
 - Auf einem Testgerät bei gesperrtem Bildschirm und optional mit `adb shell dumpsys deviceidle force-idle` einen tatsächlichen Wechsel oder in einer getrennten Testumgebung eine kontrollierte Testmeldung prüfen. Danach `adb shell dumpsys deviceidle unforce`. Das Antippen muss die korrekte Variante öffnen. Kein öffentlich erreichbarer Testversand.
 - Bei Ausverkauf, fehlender Berechtigung und abgelaufenen Nachrichten darf kein neuer Push erscheinen. Die maximale Lebensdauer beträgt zehn Minuten ab Beobachtung. FCM-Annahme beweist keine Zustellung. Nach einem erzwungenen App-Stopp oder bei einem offline gebliebenen Gerät kann die Meldung ausfallen.
-- Mindestens 48 Stunden beobachten. In den Loggruppen `/aws/lambda/filament-tracker-*` die Fehler, abgebrochenen Läufe und Zeiten prüfen. Ziel sind mindestens 99 % erfolgreiche Messungen je aktiver Familie. Bei 429 gilt die Shop-Wartezeit, bei 403 pausiert der Poller mindestens einen Tag. Vor einer Ausweitung erst Ursache und Freigabe klären.
+- Mindestens 48 Stunden beobachten. In den Loggruppen `/aws/lambda/respool-*` die Fehler, abgebrochenen Läufe und Zeiten prüfen. Ziel sind mindestens 99 % erfolgreiche Messungen je aktiver Familie. Bei 429 gilt die Shop-Wartezeit, bei 403 pausiert der Poller mindestens einen Tag. Vor einer Ausweitung erst Ursache und Freigabe klären.
 - CloudWatch-Alarme überwachen Funktionsfehler, wiederholte Abruffehler, ausgelassene Familien, Versandfehler, Rückstau und Schreibdrosselung. Das kontoweite Budget warnt ab mehr als 0,10 USD tatsächlichen Kosten. Freikontingent und Verbrauch aller Dienste separat überwachen. Zur Monatsprognose die Summe der Lambda-Dauern in Sekunden je Funktion mit 0,5 GB multiplizieren und auf die Monatslänge hochrechnen. Bei 75 % der verfügbaren GB-s Familien reduzieren. Bei 90 % Zeitpläne prüfen und gegebenenfalls stoppen. Diese zwei Schwellen erfordern eine Entscheidung des Betreibers.
 - Bei einem Kundenwunsch liegt unter `REQUEST` eine Zeile mit dem Slug. Zur Freigabe in `FAMILY_CONFIG` das Feld `enabled` auf true ändern. Neue Familien nur nach Prüfung des EU-Produktlinks mit gültigem Slug und Namen anlegen. Nach Deaktivierung bleibt die Historie bis zum Ablauf verfügbar. Die nächste Freigabe setzt einen neuen Ausgangswert.
 - Abmelden entfernt die Gerätebindung und löscht den lokalen Cache. Ein Konto vor der Löschung in Cognito anhand seiner eindeutigen `sub` verifizieren. `python infra/deploy.py purge-user --account "$ACCOUNT" --sub UUID` deaktiviert und löscht das angegebene Konto mit Abos und Gerätebindungen unwiderruflich. Die gemeinsame Historie bleibt. Beim Entfernen der ganzen Installation zuerst stoppen, anschließend die direkt angelegten Scheduler-Regeln und Lambda-Funktionen einschließlich URL entfernen. Dann den CloudFormation-Stack prüfen. Tabelle und Benutzerpool sind durch Löschschutz und Retain geschützt und müssen bei einer ausdrücklich gewünschten Löschung getrennt behandelt werden. Auch SSM-Parameter und Google-Berechtigungen separat entfernen.
@@ -112,9 +114,9 @@ Die Befehle sind getrennte Aktionen. `start` aktiviert Prüfung und Versand sowi
 
 | Pfad | Inhalt |
 |---|---|
-| [shared](../shared/src/main/kotlin/de/filamenttracker/data) | Parser, Variantenmodell, API-Vertrag, Interpretation der Messwerte |
-| [server](../server/src/main/kotlin/de/filamenttracker/server) | Java-21-Lambda-Einstiegspunkte, Abruf mit Brotli und gzip, Transaktionen, Sync und Push |
-| [CloudClient.kt](../app/src/main/java/de/filamenttracker/CloudClient.kt) | AppAuth, Android Keystore, Identitätspool und signierte HTTP-Anfragen |
-| [CloudTracking.kt](../app/src/main/java/de/filamenttracker/CloudTracking.kt) | Gerätebindung, Umstellung, FCM, Cache und abgekoppelte Anzeige |
+| [shared](../shared/src/main/kotlin/de/respool/data) | Parser, Variantenmodell, API-Vertrag, Interpretation der Messwerte |
+| [server](../server/src/main/kotlin/de/respool/server) | Java-21-Lambda-Einstiegspunkte, Abruf mit Brotli und gzip, Transaktionen, Sync und Push |
+| [CloudClient.kt](../app/src/main/java/de/respool/CloudClient.kt) | AppAuth, Android Keystore, Identitätspool und signierte HTTP-Anfragen |
+| [CloudTracking.kt](../app/src/main/java/de/respool/CloudTracking.kt) | Gerätebindung, Umstellung, FCM, Cache und abgekoppelte Anzeige |
 | [stack.py](../infra/stack.py) und [deploy.py](../infra/deploy.py) | Infrastrukturvorlage, Direkt-Upload, Zeitpläne, Nutzerverwaltung |
 | [families.json](../infra/families.json) | Startwerte für 25 Familien, davon 17 aktiv |

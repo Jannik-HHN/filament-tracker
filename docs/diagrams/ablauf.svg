@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 760" role="img" aria-labelledby="title desc">
-<title id="title">Messung, Alarm und Verlauf</title>
+<title id="title">ReSpool · Messung, Alarm und Verlauf</title>
 <desc id="desc">Beispiel mit einem ausverkauften Produkt, einem Timeout, einer späteren Verfügbarkeit und dem nächsten Öffnen der App.</desc>
 <defs>
  <style>
@@ -12,7 +12,7 @@
  <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5 0 7Z" fill="#476981"/></marker>
 </defs>
 <rect width="1100" height="760" rx="20" fill="#f8fafc"/>
-<text class="heading" x="30" y="46">Eine Meldung für PLA Basic Weiß</text>
+<text class="heading" x="30" y="46">ReSpool · Eine Meldung für PLA Basic Weiß</text>
 <text x="30" y="78">Anna hat Weiß abonniert, Ben nur Schwarz. Beide Apps sind geschlossen.</text>
 <rect x="106" y="106" width="968" height="50" rx="12" fill="#123c50"/>
 <g text-anchor="middle" class="col">

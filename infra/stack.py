@@ -2,9 +2,9 @@
 import json
 
 REGION = "eu-central-1"
-PREFIX = "filament-tracker"
+PREFIX = "respool"
 FUNCTIONS = {"Poll": 90, "Dispatch": 45, "Api": 30}
-PARAMETER = "/filament-tracker/fcm"
+PARAMETER = f"/{PREFIX}/fcm"
 TABLE = PREFIX
 
 
@@ -33,7 +33,7 @@ def role(principal, statements, condition=None):
     if condition:
         trust["Condition"] = condition
     return dict(AssumeRolePolicyDocument=dict(Version="2012-10-17", Statement=[trust]),
-                Policies=[dict(PolicyName="Tracker", PolicyDocument=dict(Version="2012-10-17", Statement=statements))])
+                Policies=[dict(PolicyName="ReSpool", PolicyDocument=dict(Version="2012-10-17", Statement=statements))])
 
 
 def function(name):
@@ -67,10 +67,10 @@ def template():
         AdminCreateUserConfig={"AllowAdminCreateUserOnly": True}, MfaConfiguration="OFF",
         DeletionProtection="ACTIVE")
     resources["Users"].update(DeletionPolicy="Retain", UpdateReplacePolicy="Retain")
-    add("Android", "Cognito::UserPoolClient", ClientName="Android", UserPoolId=ref("Users"),
+    add("Android", "Cognito::UserPoolClient", ClientName="ReSpool Android", UserPoolId=ref("Users"),
         GenerateSecret=False, AllowedOAuthFlowsUserPoolClient=True, AllowedOAuthFlows=["code"],
         AllowedOAuthScopes=["openid", "email"], SupportedIdentityProviders=["COGNITO"],
-        CallbackURLs=["de.filamenttracker:/callback"], PreventUserExistenceErrors="ENABLED",
+        CallbackURLs=["de.respool:/callback"], PreventUserExistenceErrors="ENABLED",
         AccessTokenValidity=1, IdTokenValidity=1, RefreshTokenValidity=30,
         EnableTokenRevocation=True)
     domain = sub(PREFIX + "-${AWS::AccountId}")
@@ -129,7 +129,7 @@ def template():
     add("Alerts", "SNS::Topic", Subscription=[dict(Protocol="email", Endpoint=ref("Email"))])
     add("SuccessfulPollFilter", "Logs::MetricFilter", LogGroupName=ref("PollLog"),
         FilterPattern="{ $.done = * }",
-        MetricTransformations=[dict(MetricNamespace="FilamentTracker",
+        MetricTransformations=[dict(MetricNamespace="ReSpool",
                                     MetricName="SuccessfulFamilies", MetricValue="$.done")])
     for name in FUNCTIONS:
         add(name + "Errors", "CloudWatch::Alarm", Namespace="AWS/Lambda", MetricName="Errors",
@@ -142,8 +142,8 @@ def template():
         metric = name + field.capitalize()
         add(metric + "Filter", "Logs::MetricFilter", LogGroupName=ref(name + "Log"),
             FilterPattern="{ $." + field + " = * }",
-            MetricTransformations=[dict(MetricNamespace="FilamentTracker", MetricName=metric, MetricValue="$." + field)])
-        add(metric + "Alarm", "CloudWatch::Alarm", Namespace="FilamentTracker", MetricName=metric,
+            MetricTransformations=[dict(MetricNamespace="ReSpool", MetricName=metric, MetricValue="$." + field)])
+        add(metric + "Alarm", "CloudWatch::Alarm", Namespace="ReSpool", MetricName=metric,
             Statistic="Maximum", Period=600, EvaluationPeriods=1, Threshold=threshold,
             ComparisonOperator="GreaterThanOrEqualToThreshold", TreatMissingData="notBreaching",
             AlarmActions=[ref("Alerts")])

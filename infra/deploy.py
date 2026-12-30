@@ -11,7 +11,7 @@ from stack import FUNCTIONS, PARAMETER, PREFIX, REGION, TABLE, function, templat
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-ZIP = ROOT / "server/build/distributions/tracker.zip"
+ZIP = ROOT / "server/build/distributions/respool.zip"
 ASSET = ROOT / "app/src/main/assets/cloud.json"
 GOOGLE_SERVICES = ROOT / "app/google-services.json"
 FAMILIES = json.loads((HERE / "families.json").read_text())
@@ -20,8 +20,9 @@ FAMILIES = json.loads((HERE / "families.json").read_text())
 def verify_firebase(settings, project=None):
     packages = [c.get("client_info", {}).get("android_client_info", {}).get("package_name")
                 for c in settings.get("client", [])]
-    if "de.filamenttracker" not in packages:
-        raise ValueError("google-services.json has no Android app for de.filamenttracker")
+    if "de.respool" not in packages:
+        raise ValueError("Register de.respool in Firebase and replace app/google-services.json "
+                         "(docs/server-manuell.md, section 8.1).")
     configured = settings.get("project_info", {}).get("project_id")
     if not configured or (project and configured != project):
         raise ValueError("Firebase project ID missing or different from --firebase-project")
@@ -33,7 +34,7 @@ def package(wif):
     with zipfile.ZipFile(buf, "a") as archive:
         with zipfile.ZipFile(io.BytesIO(archive.read("lib/server.jar"))) as server:
             for name in FUNCTIONS:
-                server.getinfo(f"de/filamenttracker/server/{name}Handler.class")
+                server.getinfo(f"de/respool/server/{name}Handler.class")
         if wif:
             config = json.loads(wif.read_text())
             if config.get("type") != "external_account" or config.get("subject_token_type") != "urn:ietf:params:aws:token-type:aws4_request":
@@ -87,7 +88,7 @@ def seed(table):
 def install(lam, name, code, env, role):
     fn = function(name)
     args = dict(FunctionName=fn, Runtime="java21", Role=role, MemorySize=512,
-                Handler=f"de.filamenttracker.server.{name}Handler",
+                Handler=f"de.respool.server.{name}Handler",
                 Timeout=FUNCTIONS[name], Environment={"Variables": {"TABLE": TABLE, **env}})
     try:
         info = lam.get_function_configuration(FunctionName=fn)
@@ -135,7 +136,7 @@ def schedules(session, out, active):
     monitor = session.client("cloudwatch")
     alarm = f"{PREFIX}-heartbeat"
     if active:
-        monitor.put_metric_alarm(AlarmName=alarm, Namespace="FilamentTracker", MetricName="SuccessfulFamilies",
+        monitor.put_metric_alarm(AlarmName=alarm, Namespace="ReSpool", MetricName="SuccessfulFamilies",
             Statistic="Sum", Period=600, EvaluationPeriods=2, ComparisonOperator="LessThanThreshold",
             Threshold=1, TreatMissingData="breaching", AlarmActions=[out["Alerts"]])
     else:
@@ -156,7 +157,10 @@ def main():
     if args.command in ("check", "deploy"):
         code = package(args.wif)
         if GOOGLE_SERVICES.exists():
-            verify_firebase(json.loads(GOOGLE_SERVICES.read_text()), args.firebase_project)
+            try:
+                verify_firebase(json.loads(GOOGLE_SERVICES.read_text()), args.firebase_project)
+            except ValueError as error:
+                parser.error(str(error))
             print("Firebase Android configuration checked locally.")
         else:
             print("No app/google-services.json yet. Add it before building the push-enabled app.")

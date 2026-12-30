@@ -1,7 +1,9 @@
-# Filament Tracker
+# ReSpool
 
 Native Android-App (Kotlin / Jetpack Compose) für den EU-Shop von Bambu Lab.
 Android 8.0 oder neuer. Das Projekt unterstützt lokalen Betrieb und Server-Tracking mit AWS und Firebase Cloud Messaging.
+
+**Wechsel zu ReSpool** · Die neue Android-App-ID `de.respool` führt zu einer separaten Installation. Auswahl und lokale Historie bleiben in der vorherigen App. Wähle die Varianten in ReSpool neu aus. Für Push kannst du das bisherige Firebase-Projekt verwenden und darin [ReSpool als neue Android-App registrieren](docs/server-manuell.md#81-android-und-versandkonto).
 
 ## Server-Tracking
 
@@ -14,7 +16,7 @@ Android 8.0 oder neuer. Das Projekt unterstützt lokalen Betrieb und Server-Trac
 - Beim Öffnen und bei der Rückkehr in den Vordergrund lädt die App fehlende Messungen für die ausgewählten Varianten. „Aktualisieren“ verwendet den Serverstand. Die letzten 30 Tage stehen als Verlauf zur Verfügung, soweit bereits Messungen vorliegen. Kurze Verfügbarkeiten zwischen zwei Abrufen können unentdeckt bleiben.
 - „Nur WLAN“ beschränkt die appgesteuerten Datenabrufe einschließlich Farbmuster. Browser-Anmeldung, Push-Dienst und externe Links können unabhängig davon Mobilfunk verwenden.
 - Nach dem ersten erfolgreichen Wechsel beendet die App ihre lokalen Prüfaufträge. Bisherige Abos ausgeschalteter Familien warten auf die Freigabe durch den Admin. Ein Logout entfernt die Gerätebindung und den lokalen Cache. Abos des Kontos und die gemeinsame Messreihe bleiben bestehen.
-- Ohne `app/src/main/assets/cloud.json` und `app/google-services.json` ist der reguläre Build für den lokalen Betrieb vorgesehen. Für die spätere Bereitstellung beide Dateien gemäß Anleitung einrichten und das APK neu bauen. Das Repository enthält keine betriebsbereiten Cloud-Zugänge.
+- Ohne `app/src/main/assets/cloud.json` baut Gradle die lokale Version und ignoriert eine vorhandene `app/google-services.json`. Für die spätere Bereitstellung beide Dateien gemäß Anleitung einrichten und das APK neu bauen. Das Repository enthält keine betriebsbereiten Cloud-Zugänge.
 
 ## Lokaler Betrieb ohne Konto
 
@@ -164,7 +166,7 @@ Projekt in Android Studio öffnen oder JDK 17 und Android SDK installieren:
 ```sh
 export JAVA_HOME=/path/to/jdk-17
 export ANDROID_HOME=/path/to/android-sdk
-export PATH="$JAVA_HOME/bin:$PATH"
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
 ./gradlew :shared:test :server:test :server:lambdaZip :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
@@ -177,18 +179,9 @@ Narwhal öffnet. Neuere AndroidX-Versionen (Compose UI ab 1.12, Material 3 ab 1.
 Activity ab 1.11, Lifecycle ab 2.11) verlangen compileSdk 36/37 bzw. AGP 9.1 und
 werden deshalb nicht verwendet; die entsprechenden Lint-Hinweise sind erwartet.
 
-Datenbankschema: Bei Änderungen `TrackerStore.SCHEMA_VERSION` erhöhen und eine
+Datenbankschema: Bei Änderungen `ReSpoolStore.SCHEMA_VERSION` erhöhen und eine
 Migration in `MIGRATIONS` eintragen. Fehlt sie (oder bei einem Downgrade), setzt die App
 Auswahl und Verlauf zurück, statt bei jedem Start abzustürzen.
-
-In der hier eingerichteten Linux-Umgebung sind JDK und SDK bereits lokal installiert:
-
-```sh
-export JAVA_HOME="$HOME/.local/share/filament-tracker-tools/jdk-17.0.21.1+2"
-export ANDROID_HOME="$HOME/.local/share/filament-tracker-tools/android-sdk"
-export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
-./gradlew :app:assembleDebug
-```
 
 APK: `app/build/outputs/apk/debug/app-debug.apk`.
 Auf das Smartphone kopieren und die Installation aus dieser Quelle erlauben,

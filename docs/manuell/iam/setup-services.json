@@ -40,7 +40,7 @@
       }
     },
     {
-      "Sid": "TrackerTable",
+      "Sid": "ReSpoolTable",
       "Effect": "Allow",
       "Action": [
         "dynamodb:CreateTable",
@@ -53,7 +53,7 @@
         "dynamodb:GetItem",
         "dynamodb:Query"
       ],
-      "Resource": "arn:aws:dynamodb:eu-central-1:ACCOUNT_ID:table/filament-tracker",
+      "Resource": "arn:aws:dynamodb:eu-central-1:ACCOUNT_ID:table/respool",
       "Condition": {
         "Bool": {
           "aws:MultiFactorAuthPresent": "true"
@@ -64,7 +64,7 @@
       }
     },
     {
-      "Sid": "TrackerFunctions",
+      "Sid": "ReSpoolFunctions",
       "Effect": "Allow",
       "Action": [
         "lambda:CreateFunction",
@@ -88,9 +88,9 @@
         "lambda:ListProvisionedConcurrencyConfigs"
       ],
       "Resource": [
-        "arn:aws:lambda:eu-central-1:ACCOUNT_ID:function:filament-tracker-poll",
-        "arn:aws:lambda:eu-central-1:ACCOUNT_ID:function:filament-tracker-dispatch",
-        "arn:aws:lambda:eu-central-1:ACCOUNT_ID:function:filament-tracker-api"
+        "arn:aws:lambda:eu-central-1:ACCOUNT_ID:function:respool-poll",
+        "arn:aws:lambda:eu-central-1:ACCOUNT_ID:function:respool-dispatch",
+        "arn:aws:lambda:eu-central-1:ACCOUNT_ID:function:respool-api"
       ],
       "Condition": {
         "Bool": {
@@ -108,7 +108,7 @@
         "lambda:CreateFunctionUrlConfig",
         "lambda:UpdateFunctionUrlConfig"
       ],
-      "Resource": "arn:aws:lambda:eu-central-1:ACCOUNT_ID:function:filament-tracker-api",
+      "Resource": "arn:aws:lambda:eu-central-1:ACCOUNT_ID:function:respool-api",
       "Condition": {
         "Bool": {
           "aws:MultiFactorAuthPresent": "true"
@@ -165,7 +165,7 @@
       }
     },
     {
-      "Sid": "TrackerLogs",
+      "Sid": "ReSpoolLogs",
       "Effect": "Allow",
       "Action": [
         "logs:CreateLogGroup",
@@ -177,7 +177,7 @@
         "logs:PutMetricFilter"
       ],
       "Resource": [
-        "arn:aws:logs:eu-central-1:ACCOUNT_ID:log-group:/aws/lambda/filament-tracker-*"
+        "arn:aws:logs:eu-central-1:ACCOUNT_ID:log-group:/aws/lambda/respool-*"
       ],
       "Condition": {
         "Bool": {
@@ -189,7 +189,7 @@
       }
     },
     {
-      "Sid": "TrackerSchedules",
+      "Sid": "ReSpoolSchedules",
       "Effect": "Allow",
       "Action": [
         "scheduler:CreateSchedule",
@@ -197,8 +197,8 @@
         "scheduler:UpdateSchedule"
       ],
       "Resource": [
-        "arn:aws:scheduler:eu-central-1:ACCOUNT_ID:schedule/default/filament-tracker-poll",
-        "arn:aws:scheduler:eu-central-1:ACCOUNT_ID:schedule/default/filament-tracker-dispatch"
+        "arn:aws:scheduler:eu-central-1:ACCOUNT_ID:schedule/default/respool-poll",
+        "arn:aws:scheduler:eu-central-1:ACCOUNT_ID:schedule/default/respool-dispatch"
       ],
       "Condition": {
         "Bool": {
@@ -221,7 +221,7 @@
         "sns:Publish",
         "sns:ListTagsForResource"
       ],
-      "Resource": "arn:aws:sns:eu-central-1:ACCOUNT_ID:filament-tracker-alerts",
+      "Resource": "arn:aws:sns:eu-central-1:ACCOUNT_ID:respool-alerts",
       "Condition": {
         "Bool": {
           "aws:MultiFactorAuthPresent": "true"
@@ -232,7 +232,7 @@
       }
     },
     {
-      "Sid": "TrackerAlarms",
+      "Sid": "ReSpoolAlarms",
       "Effect": "Allow",
       "Action": [
         "cloudwatch:PutMetricAlarm",
@@ -241,8 +241,7 @@
         "cloudwatch:ListTagsForResource"
       ],
       "Resource": [
-        "arn:aws:cloudwatch:eu-central-1:ACCOUNT_ID:alarm:ft-*",
-        "arn:aws:cloudwatch:eu-central-1:ACCOUNT_ID:alarm:filament-tracker-heartbeat"
+        "arn:aws:cloudwatch:eu-central-1:ACCOUNT_ID:alarm:respool-*"
       ],
       "Condition": {
         "Bool": {

@@ -1,0 +1,155 @@
+package de.respool
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
+import androidx.lifecycle.ViewModelProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import de.respool.data.Sample
+import de.respool.data.ShopVariant
+import de.respool.data.Swatch
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33], application = ReSpoolApplication::class, qualifiers = "w411dp-h891dp")
+@LooperMode(LooperMode.Mode.PAUSED)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class MainActivityTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test fun `fresh app opens variant picker without requiring a server or account`() {
+        compose.onNodeWithText("ReSpool").assertIsDisplayed()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Keinen Restock verpassen"))
+        compose.onNodeWithText("Keinen Restock verpassen").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Filament hinzufügen").performClick()
+        compose.onNodeWithText("Filament auswählen").assertIsDisplayed()
+        compose.onNodeWithText("EU-Produktlink oder Produktkennung").assertIsDisplayed()
+        for (material in listOf("PETG Basic", "TPU for AMS")) {
+            compose.onNodeWithTag("picker-list").performScrollToNode(hasText(material))
+            compose.onNodeWithText(material).assertIsDisplayed()
+        }
+        compose.onNodeWithContentDescription("Schließen").performClick()
+        compose.onNodeWithText("Filament auswählen").assertDoesNotExist()
+        compose.onNodeWithText("Keinen Restock verpassen").assertIsDisplayed()
+    }
+
+    @Test fun `wifi-only toggle persists and remains enabled after activity recreation`() {
+        val app = compose.activity.application as ReSpoolApplication
+        compose.onNodeWithContentDescription("Einstellungen öffnen").performClick()
+        compose.onNodeWithContentDescription("Nur WLAN").assertIsOff().performClick()
+        compose.waitUntil(5_000) { app.networkSettings.wifiOnly.value }
+        assertTrue(NetworkSettings(app).wifiOnly.value)
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithContentDescription("Nur WLAN").assertIsOn()
+    }
+
+    @Test fun `interval choice persists and updates the summary`() {
+        val app = compose.activity.application as ReSpoolApplication
+        compose.onNodeWithText("Alle 20 Min", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Einstellungen öffnen").performClick()
+        compose.onNodeWithText("1 Std").performClick()
+        compose.waitUntil(5_000) { app.scheduleSettings.intervalMinutes.value == 60 }
+        assertEquals(60, ScheduleSettings(app).intervalMinutes.value)
+        compose.onNodeWithText("Stündlich", substring = true).assertIsDisplayed()
+    }
+
+    @Test fun `eight hour range filters history and the chart shows values on touch`() {
+        val app = compose.activity.application as ReSpoolApplication
+        val variant = ShopVariant("123", "test-pla", "Test PLA", "Cyan / Spule", true, 20)
+        val now = System.currentTimeMillis()
+        compose.runOnIdle {
+            app.store.select(listOf(variant), setOf(variant.id))
+            app.store.record(variant.id, Sample(now - 10 * 60 * 60 * 1000, false, 0))
+            app.store.record(variant.id, Sample(now - 60 * 60 * 1000, true, 20))
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Cyan").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Cyan").performClick()
+        compose.onNodeWithText("1 von 2 Prüfungen verfügbar", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("8 Std").performClick()
+        compose.onNodeWithText("1 von 1 Prüfungen verfügbar", substring = true).assertIsDisplayed()
+
+        val chart = compose.onNodeWithContentDescription("Mengenverlauf", substring = true, useUnmergedTree = true)
+        compose.onNodeWithText("1 von 1 Prüfungen verfügbar", substring = true).performScrollTo()
+        chart.performTouchInput { click(centerRight) }
+        compose.onNodeWithText("20 Stk. · ", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        chart.assertIsDisplayed()
+
+        compose.onNodeWithText("24 Std").performClick()
+        chart.performTouchInput { swipe(center, centerLeft.copy(x = 1f)) }
+        compose.onNodeWithText("Ausverkauft · ", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        chart.performTouchInput { swipe(centerLeft.copy(x = 1f), centerRight) }
+        compose.onNodeWithText("20 Stk. · ", substring = true, useUnmergedTree = true).assertIsDisplayed()
+
+        // A vertical swipe starting on the chart must still scroll the list.
+        val top = chart.fetchSemanticsNode().boundsInWindow.top
+        chart.performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        assertTrue(chart.fetchSemanticsNode().boundsInWindow.top < top)
+    }
+
+    @Test fun `theme choice overrides the system setting and persists`() {
+        val app = compose.activity.application as ReSpoolApplication
+        compose.onNodeWithContentDescription("Einstellungen öffnen").performClick()
+        compose.onNodeWithText("System").assertIsSelected()
+        compose.onNodeWithText("Dunkel").performScrollTo().performClick()
+        compose.waitUntil(5_000) { app.themeSettings.mode.value == ThemeMode.DARK }
+        assertEquals(ThemeMode.DARK, ThemeSettings(app).mode.value)
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Dunkel").assertIsSelected()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h470dp")
+    fun `picker actions remain reachable on a small screen`() {
+        compose.onNodeWithContentDescription("Filament hinzufügen").performClick()
+        compose.onNodeWithText("Filament auswählen").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Schließen").assertIsDisplayed()
+        compose.onNodeWithText("Auswahl speichern").assertIsDisplayed()
+    }
+
+    @Test fun `tracked quantity is shown and tracking can be paused from its card`() {
+        val app = compose.activity.application as ReSpoolApplication
+        val variant = ShopVariant("123", "test-pla", "Test PLA", "Cyan (18600) / Spule", true, 20)
+        compose.runOnIdle {
+            app.store.select(listOf(variant), setOf(variant.id), mapOf(variant.id to Swatch(listOf(0x0090DA))))
+            app.store.record(variant.id, Sample(System.currentTimeMillis(), true, 20))
+            assertEquals(20, app.store.watches.value.single().latest?.quantity)
+            val model = ViewModelProvider(compose.activity)[ReSpoolViewModel::class.java]
+            assertSame(app.store.watches, model.watches)
+        }
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("Test PLA").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("20 Stk."))
+        compose.onNodeWithText("20 Stk.").assertIsDisplayed()
+        compose.onNodeWithText("18600", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Cyan").performClick()
+        compose.onNodeWithContentDescription("Tracking für Test PLA, Cyan (18600) / Spule")
+            .performScrollTo().performClick()
+        compose.waitUntil(5_000) { app.store.watches.value.singleOrNull()?.enabled == false }
+        compose.onNodeWithText("Pausiert").assertIsDisplayed()
+    }
+}

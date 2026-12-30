@@ -4,19 +4,27 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+val appId = "de.respool"
+
+// A local build must not embed Firebase settings from an earlier app registration.
+if (file("src/main/assets/cloud.json").exists()) {
+    check(file("google-services.json").isFile) {
+        "ReSpool cloud builds require app/google-services.json for $appId. See docs/server-manuell.md § 8.1."
+    }
+    apply(plugin = "com.google.gms.google-services")
+}
 
 android {
-    namespace = "de.filamenttracker"
+    namespace = appId
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "de.filamenttracker"
+        applicationId = appId
         minSdk = 26
         targetSdk = 35
         versionCode = 3
         versionName = "0.3.0"
-        manifestPlaceholders["appAuthRedirectScheme"] = "de.filamenttracker"
+        manifestPlaceholders["appAuthRedirectScheme"] = appId
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }

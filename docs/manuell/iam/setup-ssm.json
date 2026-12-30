@@ -8,7 +8,7 @@
         "ssm:PutParameter",
         "ssm:AddTagsToResource"
       ],
-      "Resource": "arn:aws:ssm:eu-central-1:ACCOUNT_ID:parameter/filament-tracker/fcm",
+      "Resource": "arn:aws:ssm:eu-central-1:ACCOUNT_ID:parameter/respool/fcm",
       "Condition": {
         "Bool": {
           "aws:MultiFactorAuthPresent": "true"
