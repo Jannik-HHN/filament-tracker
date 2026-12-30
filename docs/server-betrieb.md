@@ -10,7 +10,7 @@
 
 ## 1. Was ohne Zugang funktioniert
 
-Aus dem Projektverzeichnis mit JDK 17, Android SDK 35 und Python 3.11 oder neuer ausführen. Für die Abhängigkeiten ist beim ersten Mal Internet erforderlich. Die folgenden Befehle legen keine Cloud-Ressourcen an.
+Aus dem Projektverzeichnis mit [JDK 21](server-manuell.md#21-projekt-öffnen-und-jdk-21-einrichten), Android SDK 35 und Python 3.11 oder neuer ausführen. Für die Abhängigkeiten ist beim ersten Mal Internet erforderlich. Die folgenden Befehle legen keine Cloud-Ressourcen an.
 
 ```bash
 ./gradlew :shared:test :server:test :server:lambdaZip :app:testDebugUnitTest :app:assembleDebug :app:lintDebug

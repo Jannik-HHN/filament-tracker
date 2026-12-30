@@ -161,10 +161,12 @@ Die App verwendet weder dessen Daten noch dessen Quellcode.
 
 ## Bauen und installieren
 
-Projekt in Android Studio öffnen oder JDK 17 und Android SDK installieren:
+Für alle Module genügt ein JDK 21. [JDK 21 unter Windows in Android Studio einrichten](docs/server-manuell.md#21-projekt-öffnen-und-jdk-21-einrichten).
+Der Server erzeugt Java-21-Bytecode für AWS Lambda. `app` und `shared` behalten das JVM-Ziel 17 für Android.
+Für den Build im Terminal unter Linux oder macOS die Pfade an die eigene Installation anpassen.
 
 ```sh
-export JAVA_HOME=/path/to/jdk-17
+export JAVA_HOME=/path/to/jdk-21
 export ANDROID_HOME=/path/to/android-sdk
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
 ./gradlew :shared:test :server:test :server:lambdaZip :app:assembleDebug :app:testDebugUnitTest :app:lintDebug

@@ -179,8 +179,39 @@ Für den nächsten Abschnitt reicht die AWS-Kontonummer. Die restlichen Werte en
 
 **Wo du jetzt arbeitest** · Auf deinem PC in Android Studio. Für diesen Schritt brauchst du keine Anmeldung bei AWS. Unter „Projektstamm“ ist der Ordner gemeint, in dem `gradlew`, `app/`, `shared/` und `server/` nebeneinander liegen.
 
-1. Öffne das Projekt in Android Studio. Verwende JDK 17 für Gradle und installiere im SDK Manager die Android-Plattform 35 und Build Tools 35.0.0. Nutze bei einem Update denselben Rechner bzw. Signaturschlüssel wie für die vorhandene App.
-2. Falls das Gradle-Fenster fehlt, öffne **View → Tool Windows → Gradle**. Klicke dort auf **Execute Gradle Task** (Elefantensymbol), gib `:server:lambdaZip` ein und warte auf einen erfolgreichen Build. Alternativ im Projektstamm im Terminal ausführen.
+### 2.1 Projekt öffnen und JDK 21 einrichten
+
+Du brauchst für alle drei Module nur **ein vollständiges JDK 21**. Der Server läuft auch bei AWS mit Java 21. Die App und das gemeinsame Modul erzeugen weiterhin Java-17-Bytecode. Dafür reicht derselbe Compiler aus JDK 21. Für den lokalen Build genügen die Projektdateien aus Git und die unten beschriebenen Werkzeuge. AWS- und Firebase-Konfigurationsdateien brauchst du erst später.
+
+**Falls du bereits einen Fehler mit `languageVersion=17` gesehen hast**, prüfe zuerst deinen lokalen Projektstand. Öffne im Projektfenster `server/build.gradle.kts` und `shared/build.gradle.kts`. In beiden Dateien muss `jvmToolchain(21)` stehen. Siehst du noch die alte Toolchain, übernimm zuerst den aktualisierten Projektstand mit allen drei Gradle-Moduldateien. Die Angaben `JVM_17` und `VERSION_17` für das Ausgabeformat bleiben bestehen. Fahre bei geöffnetem Projekt mit Schritt 2 fort.
+
+1. Öffne in Android Studio **File → Open** und wähle den gesamten Projektstamm. Warte, bis die erste Gradle-Synchronisierung abgeschlossen ist oder eine Fehlermeldung erscheint.
+2. Unter Windows öffne **File → Settings** mit **Strg + Alt + S**. Gehe links zu **Build, Execution, Deployment → Build Tools → Gradle**. Wähle bei mehreren Projekten ReSpool.
+3. Öffne die Auswahlliste **Gradle JDK**. Ist bereits ein vollständiges JDK 21 wie `jbr-21` oder `temurin-21` vorhanden, wähle es aus. Andernfalls klicke **Download JDK…**. Stelle **Version** auf **21**, wähle als **Vendor** zum Beispiel **Eclipse Temurin**, behalte den vorgeschlagenen Speicherort und klicke **Download**. Warte auf den Abschluss und prüfe, ob das heruntergeladene JDK 21 ausgewählt ist. Bestätige mit **Apply → OK**.
+4. Wähle **File → Sync Project with Gradle Files**. Warte auf den Abschluss der Synchronisierung. Die Java-Laufzeit von Android Studio selbst bleibt unverändert. [JDK-Auswahl in Android Studio](https://developer.android.com/build/jdks#gradle-jdk)
+5. Zur Kontrolle öffne **View → Tool Windows → Gradle**, klicke **Execute Gradle Task** (Elefantensymbol) und starte `:server:javaToolchains`. Im Ausgabefenster sollte **bei derselben Installation** sowohl `Language Version: 21` als auch `Is JDK: true` stehen. Dann kannst du mit 2.2 fortfahren.
+
+**Falls die Auswahl fehlt oder Gradle kein JDK 21 findet** · Falls du bereits ein JDK 21 hast, verwende dessen Installationsordner. Andernfalls lade [Eclipse Temurin 21](https://adoptium.net/temurin/releases/?version=21&os=windows&arch=x64&package=jdk) für **Windows → x64 → JDK → .msi** herunter und installiere es. Öffne den Installationsordner im Explorer und prüfe, dass er `bin\javac.exe` enthält. Über **Add JDK…** kannst du den Ordner oberhalb von `bin` auswählen. Falls deine Studio-Version nur **Gradle Daemon JVM criteria** anzeigt, kannst du Gradle den Compiler direkt bekannt machen.
+
+1. Drücke **Win + R**, gib `%USERPROFILE%\.gradle` ein und bestätige mit **Enter**. Bei einem selbst gesetzten `GRADLE_USER_HOME` öffne stattdessen diesen Ordner.
+2. Öffne dort `gradle.properties` im Texteditor oder erstelle die Datei ohne zusätzliche Endung `.txt`. Ergänze die folgende Zeile. Ersetze den Beispielpfad durch den tatsächlichen JDK-Ordner, verwende Schrägstriche und lasse die Anführungszeichen weg. Falls die Eigenschaft schon existiert, hänge den Pfad mit einem Komma an. Die Einstellung gilt für deinen Windows-Benutzer und bleibt außerhalb des Repositorys.
+
+   ```properties
+   org.gradle.java.installations.paths=C:/Program Files/Eclipse Adoptium/jdk-21.0.XX.Y-hotspot
+   ```
+
+3. Speichere die Datei. Wiederhole die Synchronisierung und die Kontrolle aus Schritt 4 und 5. Falls Gradle weiterhin die alte Liste anzeigt, beende laufende Builds und öffne im Projektstamm ein PowerShell-Fenster. Setze für dieses Fenster den tatsächlichen JDK-Pfad ein und beende die Gradle-Hintergrundprozesse. Synchronisiere anschließend das Projekt erneut. [Gradle-Dokumentation zur Erkennung von JDKs](https://docs.gradle.org/current/userguide/toolchains.html#sec:custom_loc)
+
+   ```powershell
+   $env:JAVA_HOME = 'C:/Program Files/Eclipse Adoptium/jdk-21.0.XX.Y-hotspot'
+   .\gradlew.bat --stop
+   .\gradlew.bat :server:javaToolchains
+   ```
+
+### 2.2 Server-ZIP bauen
+
+1. Öffne **Tools → SDK Manager**. Prüfe unter **SDK Platforms** die Android-Plattform 35 und unter **SDK Tools → Show Package Details** die Android SDK Build-Tools 35.0.0. Installiere fehlende Pakete mit **Apply**. Für ein späteres Update einer vorhandenen ReSpool-App brauchst du denselben Android-Signaturschlüssel.
+2. Öffne **View → Tool Windows → Gradle**. Klicke auf **Execute Gradle Task**, gib `:server:lambdaZip` ein und warte auf **BUILD SUCCESSFUL**. Alternativ kannst du im Projektstamm unter Windows in PowerShell `.\gradlew.bat :server:lambdaZip` ausführen. Das Terminal verwendet für den Gradle-Start `JAVA_HOME` oder Java aus dem `PATH`. Wenn Java nur in Android Studio eingerichtet ist, nutze das Gradle-Fenster. Unter Linux oder macOS lautet der Terminalbefehl
 
 ```bash
 ./gradlew :server:lambdaZip
