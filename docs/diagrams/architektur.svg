@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 710" role="img" aria-labelledby="title desc">
+<title id="title">Filament Tracker · Systemarchitektur</title>
+<desc id="desc">EventBridge startet zwei Lambda-Funktionen. Die erste liest den Shop und speichert Messungen in DynamoDB. Die zweite liefert neue Verfügbarkeiten über FCM. Android gleicht sich über die geschützte API mit DynamoDB ab.</desc>
+<defs>
+ <style>
+ text {font-family:system-ui,sans-serif;fill:#172f42;font-size:16px}
+ .title{font-size:30px;font-weight:700}.label{font-weight:700;font-size:19px}
+ .hint{font-size:14px;fill:#436079}.k{font-size:13px;font-weight:bold;letter-spacing:2px;fill:#08735e}
+ .box{fill:white;stroke:#c6d6df;stroke-width:1.6}.fn{fill:#fff6e3;stroke:#dfa850;stroke-width:1.6}
+ .db{fill:#123c50}.dbtext{fill:white}
+ .edge{stroke:#425f78;stroke-width:2;fill:none;marker-end:url(#arrow)}
+ .two{marker-start:url(#reverse)}.push{stroke:#08735e;marker-end:url(#green)}
+ </style>
+ <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#425f78"/></marker>
+ <marker id="reverse" markerWidth="8" markerHeight="8" refX="1" refY="4" orient="auto"><path d="M8 0L0 4 8 8Z" fill="#425f78"/></marker>
+ <marker id="green" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#08735e"/></marker>
+</defs>
+<rect width="1180" height="710" rx="20" fill="#f8fafc"/>
+<text x="34" y="52" class="title">Filament Tracker</text>
+<text x="34" y="82" class="hint">Gemeinsame Messungen im EU-Shop · persönliche Auswahl auf Android</text>
+<path d="M303 107 H878 Q898 107 898 127 V280 Q898 300 918 300 H1140 Q1160 300 1160 320 V619 Q1160 639 1140 639 H303 Q283 639 283 619 V127 Q283 107 303 107 Z" fill="#eaf1f7" stroke="#c6d6df"/>
+<text x="307" y="140" class="k">AWS · FRANKFURT</text>
+<g text-anchor="middle">
+ <rect x="30" y="165" width="210" height="98" rx="12" class="box"/>
+ <text x="135" y="204" class="label">Bambu Lab</text><text x="135" y="232">EU-Produktseiten</text>
+ <rect x="310" y="165" width="218" height="98" rx="12" class="fn"/>
+ <text x="419" y="204" class="label">Lambda · Prüfung</text><text x="419" y="232">Abruf und Vergleich</text>
+ <rect x="310" y="336" width="218" height="106" rx="12" class="box"/>
+ <text x="419" y="378" class="label">EventBridge</text><text x="419" y="406">Scheduler</text>
+ <rect x="310" y="516" width="218" height="98" rx="12" class="fn"/>
+ <text x="419" y="555" class="label">Lambda · Versand</text><text x="419" y="583">Abo und Frist prüfen</text>
+ <rect x="30" y="516" width="210" height="98" rx="12" class="box"/>
+ <text x="135" y="555" class="label">Firebase · FCM</text><text x="135" y="583">HTTP v1 · FID</text>
+ <rect x="30" y="336" width="210" height="106" rx="12" fill="#def5ec" stroke="#49a68d"/>
+ <text x="135" y="377" class="label">Android</text><text x="135" y="405">SQLite · Diagramme</text>
+ <rect x="622" y="165" width="248" height="449" rx="16" class="db"/>
+ <text x="746" y="241" class="label dbtext">DynamoDB</text>
+ <path stroke="#568092" d="M650 268H842"/>
+ <text x="746" y="312" class="dbtext">Familien und Katalog</text>
+ <text x="746" y="359" class="dbtext">Zustand und Verlauf</text>
+ <text x="746" y="406" class="dbtext">Abos und Geräte</text>
+ <text x="746" y="453" class="dbtext">Versandaufträge</text>
+ <path stroke="#568092" d="M650 501H842"/>
+ <text x="746" y="545" class="dbtext">30 Tage abrufbar</text>
+ <rect x="943" y="165" width="210" height="98" rx="12" class="box"/>
+ <text x="1048" y="204" class="label">Admin</text><text x="1048" y="232">Familien freigeben</text>
+ <rect x="943" y="336" width="210" height="106" rx="12" class="fn"/>
+ <text x="1048" y="378" class="label">Lambda · API</text><text x="1048" y="406">Function URL · IAM</text>
+ <rect x="943" y="516" width="210" height="98" rx="12" class="box"/>
+ <text x="1048" y="555" class="label">Cognito</text><text x="1048" y="583">Login · AWS-Sitzung</text>
+</g>
+<path class="edge two" d="M242 214H308"/>
+<path class="edge two" d="M530 214H620"/>
+<path class="edge" d="M419 336V265"/>
+<text x="434" y="305" class="hint">10 min</text>
+<path class="edge" d="M419 442V514"/>
+<text x="434" y="485" class="hint">1 min</text>
+<path class="edge two" d="M530 565H620"/>
+<path class="edge push" d="M310 565H242"/>
+<path class="edge push" d="M135 516V444"/>
+<text x="147" y="485" class="hint">Push</text>
+<path class="edge" d="M943 214H872"/>
+<path class="edge two" d="M872 389H941"/>
+<path class="edge two" d="M1048 444V514"/>
+<text x="1060" y="485" class="hint">JWKS</text>
+<path class="edge two" d="M70 444V478H12V663H1168V389H1155"/>
+<path class="edge two" d="M95 444V464H23V696H1048V616"/>
+<rect x="354" y="650" width="485" height="26" fill="#f8fafc"/>
+<text x="596" y="668" text-anchor="middle" class="hint">HTTPS · SigV4 und Access-Token · Datenabgleich im Vordergrund</text>
+<rect x="403" y="682" width="365" height="26" fill="#f8fafc"/>
+<text x="586" y="700" text-anchor="middle" class="hint">Anmeldung mit PKCE · temporäre Zugangsdaten</text>
+</svg>

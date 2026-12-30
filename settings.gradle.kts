@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Filament Tracker"
-include(":app")
+include(":app", ":shared", ":server")

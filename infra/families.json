@@ -1,0 +1,102 @@
+{
+  "pla-basic-filament": {
+    "name": "PLA Basic",
+    "enabled": true
+  },
+  "pla-matte": {
+    "name": "PLA Matte",
+    "enabled": true
+  },
+  "pla-palette": {
+    "name": "PLA Palette",
+    "enabled": true
+  },
+  "pla-pure": {
+    "name": "PLA Pure",
+    "enabled": true
+  },
+  "pla-basic-gradient": {
+    "name": "PLA Basic Gradient",
+    "enabled": true
+  },
+  "pla-silk-upgrade": {
+    "name": "PLA Silk+",
+    "enabled": true
+  },
+  "pla-silk-multi-color": {
+    "name": "PLA Silk Multi-Color",
+    "enabled": false
+  },
+  "pla-translucent": {
+    "name": "PLA Translucent",
+    "enabled": true
+  },
+  "pla-tough-upgrade": {
+    "name": "PLA Tough+",
+    "enabled": false
+  },
+  "pla-sparkle": {
+    "name": "PLA Sparkle",
+    "enabled": true
+  },
+  "pla-metal": {
+    "name": "PLA Metal",
+    "enabled": false
+  },
+  "pla-marble": {
+    "name": "PLA Marble",
+    "enabled": true
+  },
+  "pla-galaxy": {
+    "name": "PLA Galaxy",
+    "enabled": false
+  },
+  "pla-glow": {
+    "name": "PLA Glow",
+    "enabled": true
+  },
+  "pla-wood": {
+    "name": "PLA Wood",
+    "enabled": true
+  },
+  "pla-aero": {
+    "name": "PLA Aero",
+    "enabled": false
+  },
+  "pla-cf": {
+    "name": "PLA-CF",
+    "enabled": false
+  },
+  "petg-basic": {
+    "name": "PETG Basic",
+    "enabled": true
+  },
+  "petg-matte": {
+    "name": "PETG Matte",
+    "enabled": true
+  },
+  "petg-translucent": {
+    "name": "PETG Translucent",
+    "enabled": true
+  },
+  "petg-cf": {
+    "name": "PETG-CF",
+    "enabled": false
+  },
+  "tpu-for-ams": {
+    "name": "TPU for AMS",
+    "enabled": false
+  },
+  "tpu-95a-hf": {
+    "name": "TPU 95A HF",
+    "enabled": true
+  },
+  "tpu-85a-tpu-90a": {
+    "name": "TPU 85A / 90A",
+    "enabled": true
+  },
+  "tpu-75a-2-85mm": {
+    "name": "TPU 75A (2,85 mm)",
+    "enabled": true
+  }
+}

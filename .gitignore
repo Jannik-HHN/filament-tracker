@@ -4,3 +4,11 @@
 local.properties
 .idea/
 *.iml
+app/google-services.json
+app/src/main/assets/cloud.json
+infra/*.local.json
+infra/.venv/
+__pycache__/
+*.tfstate*
+dynamodb-local-metadata.json
+infra/*service-account*.json

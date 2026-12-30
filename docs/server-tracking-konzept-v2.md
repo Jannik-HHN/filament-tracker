@@ -1,6 +1,8 @@
 # Filament Tracker – serverseitige Prüfung und Android-Push
 
-**Entscheidungsvorlage und Umsetzungsplan · 29.12.2026 · Noch nicht implementiert**
+**Entscheidungsvorlage und Umsetzungsplan vom 29.12.2026**
+
+Der Plan beschreibt den Ausgangszustand und die Entwurfsentscheidungen. Die Umsetzung liegt im Repository und ist noch nicht live. Für Einrichtung, Abnahme und Betrieb gilt die [Betriebsanleitung](server-betrieb.md).
 
 Diese Fassung baut auf dem [ersten Entwurf](server-tracking-konzept.md) auf. Das Original bleibt zum Vergleich erhalten.
 
@@ -12,7 +14,7 @@ Diese Fassung baut auf dem [ersten Entwurf](server-tracking-konzept.md) auf. Das
 
 **Zum Start sind 17 von 25 Familien vorgesehen** (11 PLA, 3 PETG und 3 TPU). Sie umfassten im Test 234 von 290 Varianten. Bei zehn Minuten Prüfabstand sind das 2.448 statt 3.600 Shop-Abrufe täglich. Der Admin kann jede Familie [direkt in AWS umschalten](#familien-in-aws-ein--und-ausschalten). Alle Varianten einer eingeschalteten Familie bekommen eine Historie, auch vor dem ersten Abo. Jeder Nutzer entscheidet getrennt, für welche Varianten er Meldungen möchte.
 
-**0 € pro Monat sind unter den getroffenen Annahmen realistisch.** Im vorsichtigen Rechenbeispiel mit fünf Nutzern und einer mittleren Prüfdauer von 120 Sekunden wären rund 72 % des Lambda-Freikontingents verbraucht. Eine garantierte Kostensperre bietet diese Architektur nicht. Ein lokaler Testlauf über alle 25 Familien dauerte einschließlich Pausen 36,1 Sekunden. Die Laufzeit auf AWS ist noch offen. Es wurden weder ein AWS-Konto geprüft noch Ressourcen angelegt. Abschnitt 7 trennt Messwerte, Annahmen und Grenzen.
+**0 € pro Monat sind unter den getroffenen Annahmen realistisch.** Im Rechenbeispiel mit fünf Nutzern und einer mittleren Prüfdauer von 30 Sekunden wären rund 21 % des Lambda-Freikontingents verbraucht, bei 90 Sekunden rund 55 %. Eine garantierte Kostensperre bietet diese Architektur nicht. Ein lokaler Testlauf über alle 25 Familien dauerte einschließlich Pausen 36,1 Sekunden. Die Laufzeit auf AWS ist noch offen. Es wurden weder ein AWS-Konto geprüft noch Ressourcen angelegt. Abschnitt 7 trennt Messwerte, Annahmen und Grenzen.
 
 **Vom Nutzer bestätigt**
 
@@ -114,18 +116,33 @@ Unbekannte oder nicht konfigurierte Familien bleiben aus. Bei einem Lesefehler k
 
 #### Ablauf eines Prüflaufs
 
-- Startliste aus [QUICK_FILAMENTS](../app/src/main/java/de/filamenttracker/data/Models.kt) mit 17 PLA-, 4 PETG- und 4 TPU-Familien. „Alle“ bezieht sich auf diese Liste samt geprüften Ergänzungen. Es gibt keine automatische Erkennung neuer Shop-Produkte, Bundles oder regionaler Angebote.
+- Startliste aus [QUICK_FILAMENTS](../shared/src/main/kotlin/de/filamenttracker/data/ShopModels.kt) mit 17 PLA-, 4 PETG- und 4 TPU-Familien. „Alle“ bezieht sich auf diese Liste samt geprüften Ergänzungen. Es gibt keine automatische Erkennung neuer Shop-Produkte, Bundles oder regionaler Angebote.
 - [EventBridge Scheduler](https://docs.aws.amazon.com/scheduler/latest/UserGuide/schedule-types.html) mit `cron(0/10 * * * ? *)` in UTC, flexible Zeitfenster aus. AWS plant minutengenau. Der [geplante Zeitpunkt](https://docs.aws.amazon.com/scheduler/latest/UserGuide/managing-schedule-context-attributes.html) identifiziert das Intervall, die wirkliche Abrufzeit steht im Diagramm und in der Nachricht. Sommerzeit betrifft nur die Anzeige.
 - Pro Intervall genau ein gemeinsamer Lauf. [Asynchrone Auslösung](https://docs.aws.amazon.com/lambda/latest/dg/with-eventbridge-scheduler.html), verspätete Aufrufe über zwei Minuten verwerfen, begrenzte Zustellversuche, automatische Lambda-Funktionswiederholungen für den Poller abschalten. Ein bedingter DynamoDB-Eintrag reserviert den geplanten Lauf einmalig. Bei Abbruch bleiben nicht geprüfte Familien als Lücke sichtbar. Der nächste Lauf holt keine alten Stichproben nach.
-- Nur eingeschaltete Familien berücksichtigen. Unter diesen aktiv abonnierte Familien zuerst prüfen, innerhalb der Prioritätsgruppen bei Zeitknappheit rotieren. Je Familie ein sequenzieller GET. Für den ersten AWS-Test eine Sekunde Pause nach jeder vollständig verarbeiteten Seite ansetzen und den Abstand konfigurierbar halten. Die drei Sekunden im [optionalen Live-Test](../app/src/test/java/de/filamenttracker/data/ShopParserTest.kt#L106) sind eine Vorsichtsmaßnahme. Die allgemeine Gruppe der robots.txt nennt keinen Mindestabstand. Zeitlimit je Seite z. B. 15 s, gesamter Lauf 150 s, vor Ablauf ausreichend Zeit für laufende Schreibvorgänge reservieren.
+- Nur eingeschaltete Familien berücksichtigen. Unter diesen aktiv abonnierte Familien zuerst prüfen, innerhalb der Prioritätsgruppen bei Zeitknappheit rotieren. Je Familie ein sequenzieller GET. Für den ersten AWS-Test eine Sekunde Pause nach jeder vollständig verarbeiteten Seite ansetzen und den Abstand konfigurierbar halten. Die drei Sekunden im [optionalen Live-Test](../shared/src/test/kotlin/de/filamenttracker/data/ShopParserTest.kt#L106) sind eine Vorsichtsmaßnahme. Die allgemeine Gruppe der robots.txt nennt keinen Mindestabstand.
 - Nur fest konstruierte HTTPS-URLs unter `eu.store.bambulab.com/de/products/<slug>?skr=yes`, keine Weiterleitungen, maximal 8 MiB entpackt, aussagekräftiger User-Agent. Eigene Links wie heute normalisieren und serverseitig erneut prüfen. Nur eingeschaltete Familien mit gültigen Katalogdaten sofort anbieten. Bei ausgeschalteten Familien kann der Nutzer eine Freigabe anfragen. Neue Familie als Vorschlag aufnehmen, bei Freigabe durch den Betreiber im nächsten regulären Lauf prüfen und anschließend zur Auswahl anbieten. Keine frei wählbare Zieladresse und kein Sofortabruf je Nutzer.
 - Vor regelmäßigem Betrieb Nutzungsbedingungen und zulässige Frequenz beim Shop klären. Die [robots.txt des EU-Shops](https://eu.store.bambulab.com/robots.txt) ist keine Freigabe für diese Last. Bei 429 die angegebene Wartezeit für den ganzen Shop respektieren, bei wiederholten Sperren oder Captcha pausieren und den Betreiber informieren. Keine Umgehung. Falls nötig eine freigegebene Datenquelle anfragen.
 
 Bei knapper Kapazität kann der Betreiber die Zahl eingeschalteter Familien verringern. Weder ein Abo noch ein Produktlink oder eine Freigabeanfrage darf den globalen Schalter ändern. Sind alle Familien aus, endet der Prüflauf nach dem Abgleich ohne Shop-Zugriff.
 
+#### Zeitlimits und Abbruch der Shop-Prüfung
+
+| Geltungsbereich | Zeitlimit |
+|---|---:|
+| Verbindungsaufbau | 3 s |
+| Warten auf erste oder weitere Antwortdaten je Lesevorgang | 5 s |
+| Gesamter HTTP-Aufruf pro Familie einschließlich Verbindungsaufbau und Download | 8 s |
+| Gesamter Prüflauf einschließlich Pausen, Verarbeitung und Speicherung | 90 s |
+
+Die Grenzen gelten gleichzeitig. Die 3 und 5 Sekunden sind Teil der 8 Sekunden. Vor jedem weiteren Abruf prüfen, ob innerhalb der verbleibenden Laufzeit noch ein vollständiger Abruf sowie die Verarbeitung und Speicherung möglich sind. Rechtzeitig aufhören, damit bereits erfasste Messungen gesichert werden.
+
+- Bei einem Timeout die betroffene Familie als fehlgeschlagene Messung speichern. Das Diagramm zeigt eine Lücke mit Fehlerpunkt. Der letzte bestätigte Zustand bleibt erhalten. Der Timeout löst keine Benachrichtigung aus.
+- Nach dem ersten und zweiten Timeout mit der nächsten Familie fortfahren. **Nach drei aufeinanderfolgenden Timeouts im selben Lauf** keine weitere Familie mehr abrufen. Jeder Abruf ohne Timeout unterbricht die Serie. Die gesonderten Regeln für Shop-Sperren und HTTP 429 gelten weiterhin.
+- Bei Abbruch erhalten noch nicht geprüfte Familien keine Messung. Den Abbruchgrund und die Zahl ausgelassener Familien protokollieren. Keine sofortige Wiederholung. Im nächsten regulären Zehn-Minuten-Intervall wieder mit Zähler null starten und ausgelassene Familien innerhalb ihrer Prioritätsgruppe vorziehen.
+
 ### 4.2 Was der Server messen darf
 
-[ShopClient.kt](../app/src/main/java/de/filamenttracker/data/ShopClient.kt) liest die React-Flight-Daten der öffentlichen Produktseite. Den vorhandenen Kotlin-Parser samt Tests übernehmen. `isSoldOut` bestimmt die Verfügbarkeit. `quantityLimitValue`, ersatzweise `maximum`, liefert eine **Shop-Menge bzw. ein Kauflimit**, keinen gesicherten Lagerbestand. Ausverkauft ergibt 0. Bei Verfügbarkeit ohne plausible Menge bleibt die Menge leer. Eine verfügbare Rolle mit unbekannter Menge kann einen Alarm auslösen.
+[ShopClient.kt](../shared/src/main/kotlin/de/filamenttracker/data/ShopClient.kt) liest die React-Flight-Daten der öffentlichen Produktseite. Den vorhandenen Kotlin-Parser samt Tests übernehmen. `isSoldOut` bestimmt die Verfügbarkeit. `quantityLimitValue`, ersatzweise `maximum`, liefert eine **Shop-Menge bzw. ein Kauflimit**, keinen gesicherten Lagerbestand. Ausverkauft ergibt 0. Bei Verfügbarkeit ohne plausible Menge bleibt die Menge leer. Eine verfügbare Rolle mit unbekannter Menge kann einen Alarm auslösen.
 
 Ein Verbindungsfehler, eine unlesbare Seite oder eine fehlende Variante ist niemals eine Bestätigung für „ausverkauft“. Den letzten bestätigten Zustand getrennt vom Ergebnis des letzten Versuchs halten. Ein fehlendes Produkt nicht aus Abos löschen. Zum Beispiel bleibt nach „verfügbar → Fehler → verfügbar“ der Alarm aus. Nach „ausverkauft → Fehler → verfügbar“ wird er ausgelöst.
 
@@ -251,17 +268,15 @@ Beispiel mit 512 MiB pro Funktion. Die mittlere abgerechnete Dauer enthält Wart
 
 | Mittlere Prüfdauer | Prüfung allein | Gesamt mit API und Versand | Anteil am Kontingent |
 |---:|---:|---:|---:|
+| 30 s | 66.960 GB-s | 85.281 GB-s | 21 % |
 | 60 s | 133.920 GB-s | 152.241 GB-s | 38 % |
 | 90 s | 200.880 GB-s | 219.201 GB-s | 55 % |
-| 120 s | 267.840 GB-s | 286.161 GB-s | 72 % |
-| 150 s | 334.800 GB-s | 353.121 GB-s | 88 % |
-| 180 s als Vergleich ohne Zeitlimit | 401.760 GB-s | 420.081 GB-s | 105 % |
 
 **Lokale Stichprobe vom 29.12.2026.** Nach einem Vorversuch mit fünf Seiten wurden alle 25 Familien der Schnellauswahl einmal nacheinander mit OkHttp abgerufen und mit dem vorhandenen `ShopParser` ausgewertet. Alle 25 Antworten hatten HTTP 200, insgesamt wurden 290 Varianten erkannt. Es gab weder HTTP 429 noch einen `Retry-After`-Header. Der vollständige Lauf dauerte 36,098 s einschließlich 24 Pausen à 1 s. Damit entfielen im Mittel rund 0,48 s je Familie auf Abruf und Auswertung. Bei gleicher Abrufdauer hätten drei Sekunden Pause den Lauf um 48 s auf rund 84,1 s verlängert.
 
 Für die 17 ausgewählten Familien ergeben sich bei durchschnittlich 0,48 s je Familie und 16 Pausen à 1 s rechnerisch rund **24 Sekunden je Lauf**. Die Stichprobe enthält keine Lambda-Initialisierung oder DynamoDB-Zugriffe. Sie belegt weder einen zulässigen Höchstdurchsatz noch die Stabilität bei 144 Läufen täglich aus AWS. Ein Betrieb ganz ohne Pause wurde nicht getestet.
 
-**Konservatives Vergleichsszenario.** Ein vollständiger Lauf mit 24 Pausen à 3 s, 25 Abrufen inklusive Parser à 1,5 s und 6 s für Initialisierung und Datenbank ergibt **115,5 s pro Lauf**. Im Modell wären das 276.117 GB-s insgesamt. Bei langsamerem Shop sinkt die Reserve schnell. Deshalb erst bei einer Hochrechnung unter 75 % der verfügbaren GB-s und stabiler Abdeckung weitere Familien freischalten. Den Zeitbedarf mit 512 und 384 MiB vergleichen. Weniger Speicher kann den Parser verlangsamen.
+Für das **30-Sekunden-Beispiel** kommen zu den rund 24 Sekunden geschätzte 6 Sekunden für Initialisierung und Datenbank hinzu. Die 90-Sekunden-Zeile zeigt den Verbrauch bei durchgehend ausgeschöpftem Laufzeitlimit. Dabei können Messungen ausfallen. Bei langsamerem Shop sinkt die Reserve schnell. Deshalb erst bei einer Hochrechnung unter 75 % der verfügbaren GB-s und stabiler Abdeckung weitere Familien freischalten. Den Zeitbedarf mit 512 und 384 MiB vergleichen. Weniger Speicher kann den Parser verlangsamen.
 
 ### 7.3 Historie und gleichzeitiger Zugriff
 
@@ -294,9 +309,9 @@ Die **Leselast** lässt sich an vier Familien mit je 31 angeschnittenen Tagesbl�
 
 | Schritt | Arbeitspaket | Abnahme vor dem nächsten Schritt |
 |---|---|---|
-| 1. Machbarkeit | Shop-Regeln und Kontingente prüfen. Nach Freigabe mit wenigen Familien aus der Zielregion beginnen, dann stufenweise erweitern. HTTP-Status, Anzahl und Größe der Varianten, Laufzeit, Speicher, Abrufpausen und Kosten erfassen. | Bei Sperren stoppen. Die gewählte Startauswahl mindestens 48 h beobachten. Ziel ≥ 99 % erfolgreiche geplante Messungen je aktiver Familie, p95 unter 140 s, Kostenprognose unter 75 % des verfügbaren Kontingents. Ein- und Ausschalten einschließlich aller Familien aus, erneuter Freigabe und ausstehender Meldungen testen. |
-| 2. Gemeinsame Datenmodelle | In [settings.gradle.kts](../settings.gradle.kts) später Kotlin/JVM-Module für gemeinsamen Code und Server ergänzen. Parser, URL-Prüfung, Varianten und Messmodelle von Android-Abhängigkeiten trennen. Farbmuster-Decoder bleibt in der App. | Bestehende [Parser-Tests](../app/src/test/java/de/filamenttracker/data/ShopParserTest.kt) bestehen offline. Produktseite mit falschem Format ergibt keine falsche Verfügbarkeit. |
-| 3. Prüfung ohne Push | Tabelle, Scheduler, Prüfung, Aufbewahrung und Transaktionen aufbauen. Testdaten für Tageswechsel, Lücken, Mengen ohne Bestand, Variantenwechsel und wiederholte Aufrufe. | Doppelte und verspätete Läufe verändern keine abgeschlossenen Messungen. Absturz vor und nach dem Schreiben testen. Aus den Messblöcken lassen sich alle tatsächlichen Werte wiederherstellen. |
+| 1. Machbarkeit | Shop-Regeln und Kontingente prüfen. Nach Freigabe mit wenigen Familien aus der Zielregion beginnen, dann stufenweise erweitern. HTTP-Status, Anzahl und Größe der Varianten, Laufzeit, Speicher, Abrufpausen und Kosten erfassen. | Bei Sperren stoppen. Die gewählte Startauswahl mindestens 48 h beobachten. Ziel ≥ 99 % erfolgreiche geplante Messungen je aktiver Familie, 95 % der Läufe mit genügend Restzeit für einen weiteren Abruf samt Speicherung innerhalb der 90 s, Kostenprognose unter 75 % des verfügbaren Kontingents. Ein- und Ausschalten einschließlich aller Familien aus, erneuter Freigabe und ausstehender Meldungen testen. |
+| 2. Gemeinsame Datenmodelle | In [settings.gradle.kts](../settings.gradle.kts) später Kotlin/JVM-Module für gemeinsamen Code und Server ergänzen. Parser, URL-Prüfung, Varianten und Messmodelle von Android-Abhängigkeiten trennen. Farbmuster-Decoder bleibt in der App. | Bestehende [Parser-Tests](../shared/src/test/kotlin/de/filamenttracker/data/ShopParserTest.kt) bestehen offline. Produktseite mit falschem Format ergibt keine falsche Verfügbarkeit. |
+| 3. Prüfung ohne Push | Tabelle, Scheduler, Prüfung, Aufbewahrung und Transaktionen aufbauen. Testdaten für Tageswechsel, Lücken, Mengen ohne Bestand, Variantenwechsel und wiederholte Aufrufe. | Doppelte und verspätete Läufe verändern keine abgeschlossenen Messungen. Mit simulierten Antworten die Grenzen von 3, 5 und 8 s prüfen. Zwei Timeouts, Erfolg und ein weiterer Timeout dürfen keinen Abbruch auslösen. Nach drei Timeouts in Folge darf kein vierter Abruf starten. Das 90-s-Limit, den Neustart im Folgeintervall und Abstürze vor und nach dem Schreiben testen. Aus den Messblöcken lassen sich alle tatsächlichen Werte wiederherstellen. |
 | 4. API und Konten | Anmeldung, Geräteverwaltung, Katalog, Abos und Sync implementieren. In [app/build.gradle.kts](../app/build.gradle.kts) spätere SDK-Kompatibilität mit compileSdk 35, minSdk 26 und vorhandenem Gradle-Plugin testen. | Ungültige Signatur und fremde Identität abweisen. Fünf gleichzeitige Nutzer mit überlappender Auswahl testen. Zeit bis zum aktuellen Status, zur ersten Diagrammansicht und bis zur vollständigen Historie separat messen. |
 | 5. Android und Push | In [AndroidManifest.xml](../app/src/main/AndroidManifest.xml) Messaging-Service und Login-Rückkehr ergänzen. [Tracking.kt](../app/src/main/java/de/filamenttracker/Tracking.kt) auf sichtbare Alarme umstellen. [TrackerViewModel.kt](../app/src/main/java/de/filamenttracker/TrackerViewModel.kt) für Vordergrund-Sync und API-Aktionen anpassen. [MainActivity.kt](../app/src/main/java/de/filamenttracker/MainActivity.kt) um Login, Zeitstempel und Sync-Status ergänzen. | Auf echten Geräten bei gesperrtem Bildschirm und in Doze einen Wechsel simulieren. Auch zwei Geräte, FID-Wechsel, kein Melderecht, Pause während Versand, abgelaufenen Auftrag, Logout und Kontowechsel prüfen. |
 | 6. Migration und Freigabe | Erst auf einem Gerät umstellen, dann auf die übrigen. Nach stabiler Erprobung lokale Prüfplanung und Intervalle entfernen. Tests und README einschließlich Datenschutz und geänderter Löschfunktion anpassen. | Nach Neustart und Update keine lokalen Shop-Abrufe. App über Nacht geschlossen lassen. Beim Öffnen stimmen Verlauf und Messzeiten mit dem Server überein, auch wenn keine Push-Nachricht zugestellt wurde. |

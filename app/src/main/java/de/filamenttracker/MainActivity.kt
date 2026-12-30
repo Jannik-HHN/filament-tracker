@@ -98,6 +98,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import de.filamenttracker.data.FilamentFamily
+import de.filamenttracker.data.INTERVAL_MS
+import kotlinx.coroutines.delay
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -141,11 +145,35 @@ private fun TrackerScreen() {
     val factory = remember(application) { ViewModelProvider.AndroidViewModelFactory(application) }
     val model: TrackerViewModel = viewModel(factory = factory)
     val watches by model.watches.collectAsStateWithLifecycle()
-    val checking by model.checking.collectAsStateWithLifecycle()
+    val signedIn by model.cloud.signedIn.collectAsStateWithLifecycle()
+    val localChecking by model.checking.collectAsStateWithLifecycle()
+    val syncing by model.cloud.checking.collectAsStateWithLifecycle()
+    val busy by model.busy.collectAsStateWithLifecycle()
+    val checking = localChecking || syncing || busy
+    val locked = model.cloud.serverMode && !signedIn
+    val currentContext = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, signedIn, currentContext) {
+        if (signedIn) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            model.cloud.inAppAlerts.collect { message ->
+                android.widget.Toast.makeText(currentContext, message, android.widget.Toast.LENGTH_LONG).show()
+                model.refresh()
+            }
+        }
+    }
+    LaunchedEffect(lifecycle, signedIn) {
+        if (signedIn) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                model.refresh()
+                delay(INTERVAL_MS)
+            }
+        }
+    }
     val error by model.error.collectAsStateWithLifecycle()
     val wifiOnly by model.wifiOnly.collectAsStateWithLifecycle()
     val savingNetwork by model.savingNetwork.collectAsStateWithLifecycle()
-    val intervalMinutes by model.intervalMinutes.collectAsStateWithLifecycle()
+    val localInterval by model.intervalMinutes.collectAsStateWithLifecycle()
+    val intervalMinutes = if (signedIn) 10 else localInterval
     val savingInterval by model.savingInterval.collectAsStateWithLifecycle()
     val themeMode by application.themeSettings.mode.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -175,6 +203,8 @@ private fun TrackerScreen() {
                         Column {
                             Text("Filament Tracker", style = MaterialTheme.typography.titleLarge)
                             Text(when {
+                                signedIn -> if (syncing) "Verlauf wird aktualisiert …" else "EU-Shop · Server alle 10 Min"
+                                locked -> "Bitte anmelden"
                                 checking -> "EU-Shop wird geprüft …"
                                 queued -> if (wifiOnly) "Prüfung eingeplant · wartet ggf. auf WLAN"
                                     else "Prüfung eingeplant · wartet ggf. auf Internet"
@@ -186,10 +216,10 @@ private fun TrackerScreen() {
                         if (checking) {
                             CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.5.dp)
                         } else {
-                            IconButton(enabled = !queued && watches.any { it.enabled }, onClick = {
+                            IconButton(enabled = !queued && !locked && (signedIn || watches.any { it.enabled }), onClick = {
                                 model.refresh()
-                                queued = true
-                            }) { Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Jetzt prüfen") }
+                                queued = !signedIn
+                            }) { Icon(painterResource(R.drawable.ic_refresh), contentDescription = if (signedIn) "Aktualisieren" else "Jetzt prüfen") }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -200,7 +230,7 @@ private fun TrackerScreen() {
             }
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            if (!locked && !busy) ExtendedFloatingActionButton(
                 onClick = { adding = true }, expanded = fabExpanded,
                 modifier = Modifier.semantics { contentDescription = "Filament hinzufügen" },
                 icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
@@ -218,30 +248,32 @@ private fun TrackerScreen() {
         ) {
             // Always present: LazyColumn anchors on the first visible key, so inserting it later would hide it.
             item(key = "overview") { if (watches.isNotEmpty()) Overview(watches) }
+            if (model.cloud.client != null) item(key = "account") { AccountCard(model, signedIn, busy) }
             item(key = "settings") {
-                SettingsCard(intervalMinutes, wifiOnly, savingInterval, savingNetwork, themeMode,
+                SettingsCard(signedIn || locked, intervalMinutes, wifiOnly, savingInterval, savingNetwork, themeMode,
                     onInterval = model::setIntervalMinutes, onWifiOnly = model::setWifiOnly,
                     onThemeMode = application.themeSettings::setMode)
             }
             item(key = "notifications") { NotificationNotice(onGranted = { model.refresh() }) }
-            if (watches.isEmpty()) item(key = "empty") { EmptyState(onAdd = { adding = true }) }
+            if (!locked && watches.isEmpty()) item(key = "empty") { EmptyState(onAdd = { adding = true }) }
             watches.groupBy { it.product }.forEach { (product, group) ->
                 item(key = "header-$product") { SectionHeader(product, group) }
                 items(group, key = { it.id }) { watch ->
-                    WatchCard(watch, intervalMinutes, onToggle = { model.toggle(watch, it) },
+                    WatchCard(watch, intervalMinutes, onExpanded = { if (signedIn) model.showHistory(watch.id, it) }, onToggle = { model.toggle(watch, it) },
                         onRemove = { deleting = watch }, onShop = { openLink(watch.shopUrl) })
                 }
             }
         }
     }
-    if (adding) Picker(model, watches, onDismiss = { adding = false })
+    if (adding && !locked) Picker(model, watches, onDismiss = { adding = false })
     deleting?.let { watch ->
         AlertDialog(
             onDismissRequest = { deleting = null },
             icon = { ColorSwatch(watch.swatch, size = 36.dp) },
             title = { Text("Filament entfernen?") },
             text = { Text("${watch.product} · ${parseLabel(watch.label).color}\n\nAuch der lokale Verlauf wird " +
-                "gelöscht. Zum Behalten des Verlaufs stattdessen das Tracking pausieren.") },
+                if (signedIn) "gelöscht. Die gemeinsame Shop-Historie bleibt auf dem Server."
+                else "gelöscht. Zum Behalten des Verlaufs stattdessen das Tracking pausieren.") },
             confirmButton = {
                 TextButton(onClick = { model.remove(watch); deleting = null },
                     colors = ButtonDefaults.textButtonColors(contentColor = scheme.error)) { Text("Entfernen") }
@@ -288,7 +320,7 @@ private fun StatTile(value: String, label: String, color: Color, modifier: Modif
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsCard(
-    intervalMinutes: Int, wifiOnly: Boolean, savingInterval: Boolean, savingNetwork: Boolean, themeMode: ThemeMode,
+    server: Boolean, intervalMinutes: Int, wifiOnly: Boolean, savingInterval: Boolean, savingNetwork: Boolean, themeMode: ThemeMode,
     onInterval: (Int) -> Unit, onWifiOnly: (Boolean) -> Unit, onThemeMode: (ThemeMode) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
@@ -312,7 +344,7 @@ private fun SettingsCard(
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 HorizontalDivider(color = scheme.outlineVariant)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!server) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Prüfintervall", style = MaterialTheme.typography.labelLarge)
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         ScheduleSettings.OPTIONS.forEachIndexed { index, minutes ->
@@ -329,7 +361,8 @@ private fun SettingsCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Nur WLAN", style = MaterialTheme.typography.labelLarge)
-                        Text(if (wifiOnly) "Ohne WLAN warten alle Abfragen. VPN wird nicht verwendet."
+                        Text(if (server) "Gilt für Datenabgleich und Farbmuster. Push kann auch mobil eintreffen."
+                            else if (wifiOnly) "Ohne WLAN warten alle Abfragen. VPN wird nicht verwendet."
                             else "Prüfungen und Variantenliste auch über mobile Daten.",
                             style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                     }
@@ -349,7 +382,8 @@ private fun SettingsCard(
                         }
                     }
                 }
-                Text("Android kann Prüfungen im Standby verzögern. Auswahl und Verlauf bleiben lokal auf diesem Gerät.",
+                Text(if (server) "Der Server prüft freigegebene Familien alle zehn Minuten."
+                    else "Android kann Prüfungen im Standby verzögern. Auswahl und Verlauf bleiben lokal auf diesem Gerät.",
                     style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
             }
         }
@@ -438,10 +472,14 @@ private fun SectionHeader(product: String, group: List<Watch>) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WatchCard(
-    watch: Watch, intervalMinutes: Int,
+    watch: Watch, intervalMinutes: Int, onExpanded: (Boolean) -> Unit,
     onToggle: (Boolean) -> Unit, onRemove: () -> Unit, onShop: () -> Unit,
 ) {
     var expanded by rememberSaveable(watch.id) { mutableStateOf(false) }
+    if (watch.through != null) DisposableEffect(watch.id, expanded) {
+        if (expanded) onExpanded(true)
+        onDispose { if (expanded) onExpanded(false) }
+    }
     var hours by rememberSaveable(watch.id + "-hours") { mutableIntStateOf(7 * 24) }
     val label = remember(watch.label) { parseLabel(watch.label) }
     val state = watch.state()
@@ -464,6 +502,16 @@ private fun WatchCard(
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 StatusPill(state)
+                if (watch.through != null) {
+                    val success = watch.lastSuccess
+                    val stale = success == null || System.currentTimeMillis() - success > 2 * INTERVAL_MS
+                    Text(when {
+                        !watch.adminEnabled -> "Vom Admin deaktiviert"
+                        stale -> "Daten veraltet"
+                        else -> relativeTime(requireNotNull(success))
+                    }, style = MaterialTheme.typography.labelSmall,
+                        color = if (stale) scheme.error else scheme.onSurfaceVariant)
+                }
                 val quantity = latest?.quantity
                 if (state == StockState.AVAILABLE && quantity != null) {
                     Text("$quantity Stk.", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
@@ -502,7 +550,7 @@ private fun WatchCard(
                             else "Pausiert · Verlauf bleibt erhalten",
                             style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                     }
-                    Switch(checked = watch.enabled, onCheckedChange = onToggle,
+                    Switch(checked = watch.enabled, enabled = watch.adminEnabled || watch.enabled, onCheckedChange = onToggle,
                         modifier = Modifier.semantics {
                             contentDescription = "Tracking für ${watch.product}, ${watch.label}"
                         })
@@ -528,6 +576,12 @@ private fun WatchCard(
 @Composable
 private fun Picker(model: TrackerViewModel, watches: List<Watch>, onDismiss: () -> Unit) {
     val variants by model.variants.collectAsStateWithLifecycle()
+    val availableFamilies by model.cloud.families.collectAsStateWithLifecycle()
+    val proposal by model.proposal.collectAsStateWithLifecycle()
+    val groups = if (!model.cloud.serverMode) QUICK_FILAMENTS else availableFamilies.groupBy {
+        if (!it.enabled) "Weitere Familien" else it.name.substringBefore(' ')
+    }.map { (name, group) -> name to group.map { FilamentFamily(it.name, it.slug) } }
+        .sortedBy { it.first == "Weitere Familien" }
     val loading by model.loading.collectAsStateWithLifecycle()
     val swatches by model.swatches.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("pla-palette") }
@@ -555,7 +609,7 @@ private fun Picker(model: TrackerViewModel, watches: List<Watch>, onDismiss: () 
                 LazyColumn(Modifier.weight(1f).testTag("picker-list"),
                     contentPadding = PaddingValues(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(QUICK_FILAMENTS, key = { it.first }) { (material, families) ->
+                    items(groups, key = { it.first }) { (material, families) ->
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(material, inset, style = MaterialTheme.typography.labelLarge,
                                 color = scheme.onSurfaceVariant)
@@ -583,7 +637,12 @@ private fun Picker(model: TrackerViewModel, watches: List<Watch>, onDismiss: () 
                                 }
                             })
                     }
-                    if (!loading && variants.isEmpty()) item {
+                    if (proposal != null) item {
+                        TextButton(onClick = { proposal?.let(model::suggest) }) {
+                            Text("Freigabe für $proposal anfragen")
+                        }
+                    }
+                    if (!loading && variants.isEmpty() && proposal == null) item {
                         Text("Wähle eine Filamentfamilie oder füge einen Link aus dem EU-Shop ein. " +
                             "Anschließend die gewünschten Farben markieren.",
                             inset.fillMaxWidth().padding(vertical = 24.dp), textAlign = TextAlign.Center,
@@ -618,8 +677,8 @@ private fun Picker(model: TrackerViewModel, watches: List<Watch>, onDismiss: () 
                         }
                     }
                     if (variants.isNotEmpty()) item {
-                        Text("Bereits verfügbare Varianten werden bei der ersten Prüfung einmal gemeldet, " +
-                            "danach nur bei erneuter Verfügbarkeit.", inset.padding(top = 4.dp),
+                        Text("Du erhältst nur eine Meldung, wenn eine ausverkaufte Variante wieder verfügbar ist.",
+                            inset.padding(top = 4.dp),
                             style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                     }
                 }
@@ -694,4 +753,36 @@ private fun intervalSummary(minutes: Int): String = when {
     minutes == 60 -> "Stündlich"
     minutes % 60 == 0 -> "Alle ${minutes / 60} Std"
     else -> "Alle $minutes Min"
+}
+
+@Composable
+private fun AccountCard(model: TrackerViewModel, signedIn: Boolean, busy: Boolean) {
+    val sync by model.cloud.lastSync.collectAsStateWithLifecycle()
+    val push by model.cloud.pushReady.collectAsStateWithLifecycle()
+    val pending by model.cloud.pendingPauses.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) result.data?.let(model::login)
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = LocalTrackerColors.current.card)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(if (signedIn) "Server-Tracking" else "Tracking ohne aktives Handy",
+                style = MaterialTheme.typography.titleMedium)
+            Text(when {
+                !signedIn -> "Beim Anmelden werden Auswahl und Pausen ins Konto übernommen. Die bisherige Historie bleibt lokal."
+                pending.isNotEmpty() -> "Lokal stummgeschaltet · Pause wird beim nächsten Abgleich übertragen."
+                sync == 0L -> "Erster Datenabgleich läuft …"
+                else -> "Synchronisiert ${relativeTime(sync)} · " + if (push) "Push aktiv" else "Push noch nicht aktiv"
+            }, style = MaterialTheme.typography.bodySmall)
+            Row {
+                TextButton(enabled = !busy, onClick = {
+                    try { login.launch(model.cloud.client!!.login()) }
+                    catch (_: ActivityNotFoundException) {
+                        android.widget.Toast.makeText(context, "Browser für Anmeldung fehlt.", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }) { Text(if (signedIn) "Neu anmelden" else "Anmelden") }
+                if (signedIn) TextButton(enabled = !busy, onClick = { model.logout() }) { Text("Abmelden") }
+            }
+        }
+    }
 }

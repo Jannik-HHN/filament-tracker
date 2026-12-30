@@ -1,6 +1,11 @@
 package de.filamenttracker
 
 import android.app.Application
+import android.content.Intent
+import de.filamenttracker.data.Change
+import de.filamenttracker.data.ShopParser
+import kotlinx.coroutines.CancellationException
+import java.util.concurrent.atomic.AtomicBoolean
 import android.database.sqlite.SQLiteException
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -21,6 +26,10 @@ import java.io.IOException
 
 class TrackerViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as TrackerApplication
+    val cloud = app.cloud
+    val busy = MutableStateFlow(false)
+    val proposal = MutableStateFlow<String?>(null)
+    private val syncing = AtomicBoolean()
     val watches = app.store.watches
     val checking = app.engine.checking
     val wifiOnly = app.networkSettings.wifiOnly
@@ -49,16 +58,26 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     fun load(input: String) {
         if (mutableLoading.value) return
+        proposal.value = null
         mutableLoading.value = true
         mutableError.value = null
         mutableVariants.value = emptyList()
         viewModelScope.launch {
             try {
-                mutableVariants.value = withContext(Dispatchers.IO) { app.shop.load(input) }
+                mutableVariants.value = withContext(Dispatchers.IO) {
+                    if (!cloud.serverMode) app.shop.load(input) else {
+                        val slug = ShopParser.slug(input)
+                        if (cloud.families.value.none { it.slug == slug && it.enabled }) {
+                            proposal.value = slug
+                            emptyList()
+                        } else cloud.load(slug)
+                    }
+                }
                 loadSwatches(mutableVariants.value)
-            } catch (e: IOException) {
-                Log.w("FilamentTracker", "Varianten konnten nicht geladen werden.", e)
-                mutableError.value = e.localizedMessage ?: "Shop konnte nicht geladen werden."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure(e)
             } finally {
                 mutableLoading.value = false
             }
@@ -84,8 +103,14 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     fun select(selected: Set<String>, done: () -> Unit, failed: () -> Unit) = databaseAction(failed) {
         val variants = mutableVariants.value
         val known = mutableSwatches.value
-        app.store.select(variants, selected,
-            variants.mapNotNull { variant -> variant.colorUrl?.let(known::get)?.let { variant.id to it } }.toMap())
+        val colors = variants.mapNotNull { v -> v.colorUrl?.let(known::get)?.let { v.id to it } }.toMap()
+        if (cloud.serverMode) {
+            val current = watches.value.associateBy { it.id }
+            val edits = variants.filter { (it.id in selected) != (current[it.id]?.enabled == true) }
+                .map { Change(it.slug, it.id, it.id in selected) }
+            cloud.update(edits)
+            app.store.setSwatches(colors)
+        } else app.store.select(variants, selected, colors)
         variants.filter { it.id !in selected }.forEach { StockNotifications(app).cancel(it.id) }
         app.schedulePeriodic()
         refresh()
@@ -93,18 +118,66 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun toggle(watch: Watch, enabled: Boolean) = databaseAction {
-        app.store.setEnabled(watch.id, enabled)
+        if (cloud.serverMode) {
+            if (!enabled) cloud.mute(watch.id)
+            cloud.update(listOf(Change(watch.slug, watch.id, enabled)))
+        } else app.store.setEnabled(watch.id, enabled)
         app.schedulePeriodic()
         if (enabled) refresh() else StockNotifications(app).cancel(watch.id)
     }
 
     fun remove(watch: Watch) = databaseAction {
-        app.store.remove(watch.id)
+        if (cloud.serverMode) cloud.update(listOf(Change(watch.slug, watch.id, null)))
+        else app.store.remove(watch.id)
         StockNotifications(app).cancel(watch.id)
         app.schedulePeriodic()
     }
 
-    fun refresh() = TrackingScheduler.now(app, wifiOnly.value)
+    fun login(intent: Intent) = databaseAction {
+        busy.value = true
+        try {
+            cloud.login(intent)
+            refresh()
+        } finally { busy.value = false }
+    }
+
+    fun logout() = databaseAction {
+        busy.value = true
+        try {
+            cloud.logout()
+            mutableVariants.value = emptyList()
+            mutableSwatches.value = emptyMap()
+        } finally { busy.value = false }
+    }
+
+    fun suggest(slug: String) = databaseAction {
+        cloud.suggest(slug)
+        proposal.value = null
+        mutableError.value = "Freigabe für $slug angefragt."
+    }
+
+    fun showHistory(id: String, visible: Boolean) = databaseAction {
+        app.store.showHistory(id, visible)
+    }
+
+    fun refresh() {
+        if (!cloud.serverMode) {
+            TrackingScheduler.now(app, wifiOnly.value)
+        } else if (cloud.signedIn.value && syncing.compareAndSet(false, true)) {
+            databaseAction {
+                try { cloud.sync() } finally { syncing.set(false) }
+            }
+        }
+    }
+
+    private fun failure(e: Exception) {
+        mutableError.value = when (e) {
+            is CloudFailure, is WifiRequiredException -> e.message
+            is IOException -> if (e.javaClass == IOException::class.java) e.message
+                else "Keine Verbindung. Der letzte gespeicherte Stand bleibt sichtbar."
+            else -> "Synchronisierung fehlgeschlagen. Bitte erneut anmelden."
+        }
+    }
 
     fun setWifiOnly(enabled: Boolean) {
         if (mutableSavingNetwork.value) return
@@ -113,7 +186,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             try {
                 app.shop.updateNetworkPolicy { app.networkSettings.setWifiOnly(enabled) }
                 app.schedulePeriodic()
-                TrackingScheduler.now(app, enabled, replace = true)
+                cloud.client?.cancel()
+                if (cloud.serverMode) refresh() else TrackingScheduler.now(app, enabled, replace = true)
             } catch (e: IOException) {
                 Log.e("FilamentTracker", "Netzwerkeinstellung konnte nicht gespeichert werden.", e)
                 mutableError.value = e.localizedMessage
@@ -147,6 +221,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             } catch (e: SQLiteException) {
                 Log.e("FilamentTracker", "Lokale Daten konnten nicht gespeichert oder gelesen werden.", e)
                 mutableError.value = "Datenbankfehler: ${e.localizedMessage}"
+                withContext(Dispatchers.Main) { failed() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure(e)
                 withContext(Dispatchers.Main) { failed() }
             }
         }

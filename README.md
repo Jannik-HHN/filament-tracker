@@ -1,9 +1,24 @@
 # Filament Tracker
 
 Native Android-App (Kotlin / Jetpack Compose) für den EU-Shop von Bambu Lab.
-Android 8.0 oder neuer; kein Konto, kein Server und keine Firebase-Konfiguration erforderlich.
+Android 8.0 oder neuer. Das Projekt unterstützt lokalen Betrieb und Server-Tracking mit AWS und Firebase Cloud Messaging.
 
-## Funktionen
+## Server-Tracking
+
+[Einrichtung und Betrieb](docs/server-betrieb.md) · [Architektur](docs/diagrams/architektur.svg) · [Ablauf einer Meldung](docs/diagrams/ablauf.svg) · [Planungsstand](docs/server-tracking-konzept-v2.md)
+
+![Systemarchitektur](docs/diagrams/architektur.svg)
+
+- AWS prüft alle zehn Minuten die freigegebenen Familien. Zu Beginn sind 17 von 25 aktiv. Ein Abruf liefert alle Varianten der Familie, unabhängig von der Anzahl angemeldeter Nutzer. Der Admin kann Familien in DynamoDB freigeben oder abschalten.
+- Jedes eingeladene Konto hat eine eigene Auswahl. Ein Push erfolgt nur bei einem bestätigten Wechsel von ausverkauft zu verfügbar. Meldungen verfallen zehn Minuten nach der Beobachtung. Bei geöffneter App erscheint der Hinweis direkt in der App.
+- Beim Öffnen und bei der Rückkehr in den Vordergrund lädt die App fehlende Messungen für die ausgewählten Varianten. „Aktualisieren“ verwendet den Serverstand. Die letzten 30 Tage stehen als Verlauf zur Verfügung, soweit bereits Messungen vorliegen. Kurze Verfügbarkeiten zwischen zwei Abrufen können unentdeckt bleiben.
+- „Nur WLAN“ beschränkt die appgesteuerten Datenabrufe einschließlich Farbmuster. Browser-Anmeldung, Push-Dienst und externe Links können unabhängig davon Mobilfunk verwenden.
+- Nach dem ersten erfolgreichen Wechsel beendet die App ihre lokalen Prüfaufträge. Bisherige Abos ausgeschalteter Familien warten auf die Freigabe durch den Admin. Ein Logout entfernt die Gerätebindung und den lokalen Cache. Abos des Kontos und die gemeinsame Messreihe bleiben bestehen.
+- Ohne `app/src/main/assets/cloud.json` und `app/google-services.json` ist der reguläre Build für den lokalen Betrieb vorgesehen. Für die spätere Bereitstellung beide Dateien gemäß Anleitung einrichten und das APK neu bauen. Das Repository enthält keine betriebsbereiten Cloud-Zugänge.
+
+## Lokaler Betrieb ohne Konto
+
+Die folgenden Angaben zu Prüfintervallen, direktem Shop-Abruf und lokaler Speicherung beschreiben die App vor der Umstellung auf Server-Tracking.
 
 - Filamentfamilie laden, dann konkrete Farbe, Spule/Nachfüllung und Größe auswählen.
   Jede Variante zeigt ein Farbsymbol aus dem Farbmuster des Shops (einfarbig,
@@ -20,8 +35,8 @@ Android 8.0 oder neuer; kein Konto, kein Server und keine Firebase-Konfiguration
   Internetverbindung. In den Einstellungen auf der Startseite wählbar: 20 Min, 30 Min, 1 Std oder 2 Std.
   Die Wahl bleibt gespeichert und aktualisiert den bestehenden Auftrag, ohne einen zweiten anzulegen.
   Mehrere ausgewählte Varianten derselben Produktfamilie teilen sich einen Seitenabruf.
-- Lokale Android-Benachrichtigung bei erstmalig festgestellter Verfügbarkeit und bei
-  jedem späteren Wechsel von ausverkauft zu verfügbar. Kein Alarm bei jeder Messung.
+- Lokale Android-Benachrichtigung nur beim Wechsel von ausverkauft zu verfügbar.
+  Die erste Messung und die erste Prüfung nach einer Pause legen den Ausgangswert fest.
   Antippen öffnet die konkrete Variante im EU-Shop.
 - Kompakte Übersicht nach Produkt gruppiert: Farbsymbol, Farbname, Status (Verfügbar,
   Ausverkauft, Fehler, Pausiert) und gemeldete Shop-Menge. Antippen klappt Verlauf und Aktionen auf.
@@ -36,7 +51,7 @@ Android 8.0 oder neuer; kein Konto, kein Server und keine Firebase-Konfiguration
 - Helles und dunkles Design mit eigenen, kontrastreichen Farben. In den Einstellungen unter
   **Design** wählbar: System (Standard, folgt der Android-Einstellung), Hell oder Dunkel.
 
-## Datenverbrauch und WLAN
+## Datenverbrauch und WLAN im lokalen Betrieb
 
 Die App lädt pro Produktfamilie eine HTML-Antwort inklusive Variantendaten,
 aber keine Skriptdateien oder Stylesheets. Alle ausgewählten Farben und
@@ -107,7 +122,7 @@ Nach einem erzwungenen App-Stopp muss die App wieder geöffnet werden.
 Ist kein Filament aktiv (alle pausiert oder entfernt), wird keine Hintergrundprüfung geplant
 und das Gerät nicht geweckt; Aktivieren oder neues Auswählen plant sie wieder ein.
 Die App benötigt keine Akku-Ausnahme und keinen permanenten Vordergrunddienst.
-Für verlässlich vom Handy unabhängige Abfragen im gewählten Intervall wäre ein Server notwendig.
+Im [Serverbetrieb](docs/server-betrieb.md) übernimmt AWS die Prüfungen unabhängig vom Handy.
 
 **Shop-Menge ist nicht Lagerbestand:** Die Produktseite liefert `isSoldOut`,
 `quantityLimitValue` und `maximum`. Das Diagramm zeigt die gemeldete Shop-Menge bzw.
@@ -120,10 +135,11 @@ werden nicht als Bestand gezeichnet und lassen die übrigen Varianten der Famili
 
 Netzwerkfehler, fehlende Varianten und unbekannte Seitenformate werden **nicht** als
 ausverkauft gespeichert. Sie erscheinen als Fehler und Diagrammlücken; ein Fehler
-setzt den letzten bestätigten Verfügbarkeitszustand nicht zurück. Linien verbinden
-nur Messungen mit maximal doppeltem Prüfintervall Abstand (bei 20 Min also 40 Minuten). Historie entsteht erst ab dem Tracking,
-nicht rückwirkend. Beim Wiederaktivieren wird aktuell verfügbare Ware erneut gemeldet.
-Bei verweigerten Benachrichtigungen bleibt eine Meldung ausstehend, bis eine neue
+setzt den letzten bestätigten Verfügbarkeitszustand nicht zurück. Bei Serverdaten
+unterbricht schon ein fehlendes Intervall die Linie. Im lokalen Betrieb verbinden
+Linien Messungen mit maximal doppeltem Prüfintervall Abstand (bei 20 Min also 40 Minuten).
+Die lokale Historie beginnt mit der Auswahl. Die Serverhistorie beginnt mit der ersten Messung der Familie.
+Bei verweigerten Benachrichtigungen bleibt im lokalen Betrieb eine Meldung ausstehend, bis eine neue
 erfolgreiche Prüfung Verfügbarkeit bestätigt und die Berechtigung vorhanden ist.
 
 ## Datenquelle
@@ -149,7 +165,7 @@ Projekt in Android Studio öffnen oder JDK 17 und Android SDK installieren:
 export JAVA_HOME=/pfad/zum/jdk-17
 export ANDROID_HOME=/pfad/zum/android-sdk
 export PATH="$JAVA_HOME/bin:$PATH"
-./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+./gradlew :shared:test :server:test :server:lambdaZip :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
 SDK: Android 35 / Build Tools 35.0.0. Gradle 8.11.1 wird vom Wrapper geladen.
@@ -188,13 +204,14 @@ In der App Benachrichtigungen erlauben, Filament laden, Varianten markieren und
 
 ## Tests
 
-`./gradlew :app:testDebugUnitTest` prüft Parser, Referenzauflösung, Kauflimits,
+`./gradlew :shared:test :server:test :app:testDebugUnitTest` prüft Parser, Referenzauflösung, Kauflimits,
 Fehlerfälle, Auswahl, persistente Historie, Benachrichtigungsübergänge,
 Android-13-Berechtigungen, den tatsächlich geplanten 20-Minuten-Auftrag, das
 gespeicherte, einstellbare Prüfintervall, das Abbestellen der Hintergrundprüfung ohne
 aktive Filamente, gebündeltes Speichern sowie Datenbank-Up-/Downgrades ohne Absturz.
 Farbmuster-Tests prüfen ein-, mehrfarbige und Verlaufsmuster, Transparenz, die
-Speicherung sowie die Migration bestehender Datenbanken (Schema 1 → 2) ohne Datenverlust.
+Speicherung sowie die Migration von Schema 1 und 2 auf Schema 3. Alte ausstehende
+Meldungen werden beim Update verworfen, da sie auch Erstmeldungen enthalten können.
 Compose-UI-Tests prüfen App-Start, Auswahl auf normalen und kleinen Displays
 sowie das Pausieren von Tracking, den gespeicherten WLAN-Schalter, die Designwahl,
 den 8-Stunden-Zeitraum und das Ablesen von Diagrammwerten per Tippen und Wischen.
@@ -204,18 +221,19 @@ Android-Tests laufen mit Robolectric ohne Emulator.
 Optionaler Live-Smoke-Test gegen alle Produktseiten der Schnellauswahl (mit Pausen wegen Rate-Limit des Shops):
 
 ```sh
-FILAMENT_LIVE_TESTS=1 ./gradlew :app:testDebugUnitTest --rerun-tasks
+FILAMENT_LIVE_TESTS=1 ./gradlew :shared:test --rerun-tasks
 ```
 
 Der Live-Test ist absichtlich standardmäßig deaktiviert und kann bei Änderungen
 des Shop-Sortiments oder der Verfügbarkeit fehlschlagen.
-Für die Geräteabnahme: Benachrichtigungsrecht erlauben/verweigern, verfügbares
-Filament auswählen, Erstmeldung prüfen, erneut prüfen (keine doppelte Meldung),
-pausieren, Neustart sowie Standby-Verhalten testen. Ein JVM-Test ersetzt diese
+Für die Geräteabnahme das Benachrichtigungsrecht erlauben und verweigern. Bei einem
+bereits verfügbaren Filament muss die erste Prüfung still bleiben. Bei einem
+Wechsel von ausverkauft zu verfügbar genau eine Meldung erwarten. Auch Pausen,
+Neustart und Standby-Verhalten testen. Ein JVM-Test ersetzt diese
 herstellerspezifischen Android-Prüfungen nicht.
 
 ## Datenschutz
 
-Auswahl und Historie bleiben im privaten App-Speicher, Android-Backup ist deaktiviert.
+Im lokalen Modus bleiben Auswahl und Historie im privaten App-Speicher. Im Serverbetrieb speichert Cognito die Anmeldedaten einschließlich der E-Mail-Adresse. DynamoDB speichert Abos, Gerätebindungen, Push-Ziele und gemeinsame Shop-Messungen. Die AWS-Region ist Frankfurt. Google verarbeitet die Firebase-Installation und für die Meldung notwendige Produktdaten. Messblöcke sind 35 Tage ab Tagesende zur Löschung vorgesehen, der Löschzeitpunkt über TTL kann später liegen. Beim Anzeigen von Farbbildern und Öffnen des Shops sieht der Anbieter weiterhin die Verbindung des Geräts. Android-Backup ist deaktiviert.
 Keine Analyse- oder Werbedienste. Bei Abfragen sieht der EU-Shop die normale
 Netzwerkverbindung inklusive IP-Adresse. Kein offizielles Produkt von Bambu Lab.

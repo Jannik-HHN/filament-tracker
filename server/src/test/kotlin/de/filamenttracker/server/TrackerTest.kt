@@ -1,0 +1,162 @@
+package de.filamenttracker.server
+
+import de.filamenttracker.data.*
+import org.junit.Assert.*
+import org.junit.Test
+import java.net.SocketTimeoutException
+import java.util.UUID
+
+class Memory : Database {
+    val items = mutableMapOf<Key, Row>()
+    var config = listOf(Config("pla", "PLA", true))
+    override fun configs() = config
+    override fun list(pk: String, from: String, to: String) =
+        items.values.filter { it.key.pk == pk && it.key.sk in from..to }.sortedBy { it.key.sk }
+    override fun get(key: Key) = items[key]
+    override fun commit(vararg writes: Write) {
+        if (writes.any { (items[it.key]?.version ?: 0) != it.expected }) throw Conflict()
+        writes.forEach { w ->
+            if (w.data == null) items.remove(w.key)
+            else items[w.key] = Row(w.key, w.expected + 1, w.data)
+        }
+    }
+}
+
+class TrackerTest {
+    private val db = Memory()
+    private var time = 20_000 * DAY_MS
+    private val api = Api(db) { time }
+    private val sku = ShopVariant("123", "pla", "PLA", "Weiß", false, 0)
+    private val poller = Poller(db, { listOf(sku) }, { time }, {})
+    private fun sample(available: Boolean?) {
+        time += INTERVAL_MS
+        if (available == null) poller.record("pla", time, time, emptyList(), "Fehler")
+        else poller.record("pla", time, time, listOf(sku.copy(available = available, quantity = if (available) 3 else 0)), null)
+    }
+    private fun subscribe(sub: String, enabled: Boolean = true) {
+        api.update(sub, Changes(api.selection(sub).revision, UUID.randomUUID().toString(),
+            listOf(Change("pla", "123", enabled))))
+        api.bind(sub, "phone", Registration("firebase-id-$sub", "installation-uuid-$sub", true))
+    }
+
+    @Test fun thresholdsAndRotation() {
+        db.config = (1..9).map { Config("pla-$it", "PLA", true) }
+        var count = 0
+        val checker = Poller(db, {
+            if (++count != 3) throw SocketTimeoutException()
+            listOf(sku.copy(slug = it))
+        }, { time }, {})
+        val stats = checker.run(time) { 90_000 }
+        assertEquals(6, count)
+        assertEquals(3, stats.skipped)
+        assertEquals("timeouts", stats.reason)
+        assertEquals("duplicate", checker.run(time) { 90_000 }.reason)
+        time += INTERVAL_MS
+        assertEquals("deadline", checker.run(time) { 9_000 }.reason)
+        time += INTERVAL_MS
+        assertEquals(3, checker.run(time) { 90_000 }.failed)
+        assertNotNull(db.get(headKey("pla-9")))
+    }
+
+    @Test fun separateRecipientsAndHistory() {
+        sample(false)
+        repeat(5) { subscribe("user$it", it != 0) }
+        sample(null)
+        sample(true)
+        val sent = mutableListOf<String>()
+        val dispatch = Dispatcher(db, { sent += it.target.fid; Delivery.Ok }, { time })
+        dispatch.run { 45_000 }
+        dispatch.run { 45_000 }
+        assertEquals((1..4).map { "firebase-id-user$it" }, sent)
+        sample(null)
+        sample(true)
+        assertTrue(db.list("OUT").isEmpty())
+        val rows = api.sync("user1", SyncRequest("pla", 1)).rows.map { it.sample("123") }
+        assertEquals(listOf(false, null, true, null, true), rows.map { it.available })
+        assertThrows(Rejected::class.java) { api.sync("stranger", SyncRequest("pla", 0)) }
+        assertThrows(Conflict::class.java) { api.update("user1", Changes(0, UUID.randomUUID().toString(),
+            listOf(Change("pla", "123", false)))) }
+    }
+
+    @Test fun noInitialOrReactivationAlert() {
+        sample(true)
+        assertTrue(db.list("OUT").isEmpty())
+        sample(false)
+        db.config = db.config.map { it.copy(enabled = false) }
+        time += INTERVAL_MS
+        poller.run(time) { 90_000 }
+        db.config = db.config.map { it.copy(enabled = true) }
+        sample(true)
+        assertTrue(db.list("OUT").isEmpty())
+    }
+
+    @Test fun retryChecksPauseAndExpiry() {
+        sample(false)
+        subscribe("anna")
+        subscribe("ben")
+        sample(true)
+        var calls = 0
+        val sender = Dispatcher(db, { calls++; Delivery.Retry(0) }, { time })
+        sender.run { 40_000 }
+        subscribe("ben", false)
+        sender.run { 40_000 }
+        assertEquals(2, calls)
+        time += 60_000
+        sender.run { 40_000 }
+        assertEquals(3, calls)
+        time += INTERVAL_MS
+        sender.run { 40_000 }
+        assertTrue(db.list("OUT").isEmpty())
+        assertEquals(3, calls)
+    }
+
+    @Test fun syncAcrossDayAndPageBoundary() {
+        sample(false)
+        subscribe("reader")
+        time += 8 * DAY_MS
+        sample(true)
+        val first = api.sync("reader", SyncRequest("pla", 1))
+        assertEquals(true, first.rows.single().sample("123").available)
+        val second = api.sync("reader", SyncRequest("pla", 1, through = first.through, before = first.before!!))
+        assertEquals(false, second.rows.single().sample("123").available)
+    }
+
+    @Test fun monthOfHistoryUsesStablePagesAndOnlyNewDataOnNextSync() {
+        sample(false)
+        subscribe("reader")
+        val start = time
+        repeat(30) {
+            time += DAY_MS - INTERVAL_MS
+            sample(false)
+        }
+        val expected = (0..30).map { start + it * DAY_MS }
+        val seen = mutableListOf<Long>()
+        var page = api.sync("reader", SyncRequest("pla", 1))
+        val through = page.through
+        do {
+            seen += page.rows.map { it.slot }
+            val before = page.before ?: break
+            page = api.sync("reader", SyncRequest("pla", 1, through = through, before = before))
+        } while (true)
+        assertEquals(expected, seen.sorted())
+        assertTrue(api.sync("reader", SyncRequest("pla", 1, after = through)).rows.isEmpty())
+        sample(true)
+        assertEquals(listOf(time), api.sync("reader", SyncRequest("pla", 1, after = through)).rows.map { it.slot })
+        assertTrue(api.sync("reader", SyncRequest("pla", 1, through = through)).rows.all { it.slot <= through })
+    }
+
+    @Test fun legacyImportCannotEnableAFamily() {
+        sample(false)
+        val edits = listOf(Change("pla", "123", true),
+            Change("tpu", "456", false, LegacyLabel("TPU", "Blue")))
+        val request = Changes(0, UUID.randomUUID().toString(), edits)
+        val selection = api.update("person", request)
+        assertEquals(selection, api.update("person", request))
+        assertEquals(false, selection.watches["456"]!!.enabled)
+        assertNotNull(db.get(Key("REQUEST", "tpu")))
+        assertFalse(api.sync("person", SyncRequest("tpu", 1)).enabled)
+        assertThrows(Rejected::class.java) {
+            api.update("person", Changes(1, UUID.randomUUID().toString(), listOf(Change("tpu", "456", true))))
+        }
+    }
+}

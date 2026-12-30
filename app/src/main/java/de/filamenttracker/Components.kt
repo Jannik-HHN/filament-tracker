@@ -73,7 +73,7 @@ enum class StockState(val label: String) {
 fun Watch.state(): StockState {
     val latest = latest
     return when {
-        !enabled -> StockState.PAUSED
+        !enabled || !adminEnabled -> StockState.PAUSED
         latest == null -> StockState.PENDING
         latest.error != null -> StockState.ERROR
         latest.available == true -> StockState.AVAILABLE
@@ -224,7 +224,10 @@ fun HistoryChart(samples: List<Sample>, hours: Int, intervalMinutes: Int) {
                 visible.forEachIndexed { index, sample ->
                     val quantity = sample.quantity ?: return@forEachIndexed
                     val previous = visible.getOrNull(index - 1)
-                    if (previous?.quantity == null || sample.time - previous.time > maxGap) runs.add(mutableListOf())
+                    val gap = if (sample.slot != null || previous?.slot != null)
+                        previous?.slot?.plus(de.filamenttracker.data.INTERVAL_MS) != sample.slot
+                    else previous == null || sample.time - previous.time > maxGap
+                    if (previous?.quantity == null || gap) runs.add(mutableListOf())
                     runs.last() += sample.time to quantity
                 }
                 val fill = Brush.verticalGradient(listOf(line.copy(alpha = 0.28f), line.copy(alpha = 0.02f)),

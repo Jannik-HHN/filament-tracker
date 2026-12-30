@@ -116,16 +116,24 @@ object ShopParser {
     }
 }
 
+class ShopHttpException(val status: Int, val retryAfter: String?) :
+    IOException("EU-Shop antwortet mit HTTP $status.")
+
 class ShopRequestCancelledException : IOException("Netzwerkeinstellung geändert. Bitte erneut laden.")
 
-class ShopClient(private val clientForRequest: (OkHttpClient) -> OkHttpClient = { it }) {
+class ShopClient(
+    private val client: OkHttpClient = defaultClient(),
+    private val clientForRequest: (OkHttpClient) -> OkHttpClient = { it },
+) {
     private val calls = mutableSetOf<Call>()
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .callTimeout(45, TimeUnit.SECONDS)
-        .followRedirects(false)
-        .build()
+    companion object {
+        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(45, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .build()
+    }
 
     fun updateNetworkPolicy(update: () -> Unit) {
         synchronized(calls) {
@@ -157,14 +165,14 @@ class ShopClient(private val clientForRequest: (OkHttpClient) -> OkHttpClient = 
         }
         try {
             call.execute().use { response ->
-                if (!response.isSuccessful) throw IOException("EU-Shop antwortet mit HTTP ${response.code}.")
+                if (!response.isSuccessful) throw ShopHttpException(response.code, response.header("Retry-After"))
                 val body = response.body ?: throw IOException("Leere Antwort vom EU-Shop.")
                 val source = body.source()
                 if (source.request(maxBytes + 1)) throw IOException("Shop-Antwort ist unerwartet groß.")
                 return source.readByteArray()
             }
         } catch (e: IOException) {
-            if (call.isCanceled()) throw ShopRequestCancelledException()
+            if (call.isCanceled() && e !is java.io.InterruptedIOException) throw ShopRequestCancelledException()
             throw e
         } finally {
             synchronized(calls) { calls.remove(call) }

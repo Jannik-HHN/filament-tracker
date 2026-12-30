@@ -4,6 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+
 android {
     namespace = "de.filamenttracker"
     compileSdk = 35
@@ -12,8 +14,9 @@ android {
         applicationId = "de.filamenttracker"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
+        manifestPlaceholders["appAuthRedirectScheme"] = "de.filamenttracker"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
@@ -26,6 +29,13 @@ android {
 }
 
 dependencies {
+    implementation(project(":shared"))
+    implementation("com.google.firebase:firebase-messaging:25.1.3")
+    implementation("net.openid:appauth:0.11.1")
+    implementation("aws.smithy.kotlin:aws-signing-default:1.4.7")
+    implementation("aws.smithy.kotlin:aws-signing-common:1.4.7")
+    implementation("aws.smithy.kotlin:http:1.4.7")
+    implementation("aws.smithy.kotlin:aws-credentials:1.4.7")
     implementation(platform("androidx.compose:compose-bom:2026.06.01"))
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.material3:material3")

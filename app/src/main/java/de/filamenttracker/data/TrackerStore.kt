@@ -31,6 +31,7 @@ class TrackerStore(context: Context, version: Int = SCHEMA_VERSION) :
             )
         """.trimIndent())
         db.execSQL("CREATE INDEX samples_watch_time ON samples(watch_id, time)")
+        addServerColumns(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -64,27 +65,47 @@ class TrackerStore(context: Context, version: Int = SCHEMA_VERSION) :
     fun hasEnabledWatches(): Boolean =
         readableDatabase.rawQuery("SELECT 1 FROM watches WHERE enabled=1 LIMIT 1", null).use { it.moveToFirst() }
 
+    private val expanded = mutableSetOf<String>()
+
+    @Synchronized
+    fun showHistory(id: String, show: Boolean) {
+        if (if (show) expanded.add(id) else expanded.remove(id)) reload()
+    }
+
     private fun readWatches(): List<Watch> {
         val history = mutableMapOf<String, MutableList<Sample>>()
+        // Look up one latest row per collapsed chart, even with 30 days of history.
+        val all = if (expanded.isEmpty()) "synced IS NULL"
+            else "synced IS NULL OR id IN (" + expanded.joinToString { "?" } + ")"
         readableDatabase.rawQuery(
-            "SELECT watch_id, time, available, quantity, error FROM samples ORDER BY watch_id, time, id", null
+            """WITH full_series AS (SELECT id FROM watches WHERE $all)
+               SELECT watch_id, time, available, quantity, error, slot, id FROM samples
+               WHERE watch_id IN (SELECT id FROM full_series)
+               UNION ALL
+               SELECT watch_id, time, available, quantity, error, slot, id FROM samples
+               WHERE id IN (SELECT (SELECT id FROM samples WHERE watch_id=w.id
+                   ORDER BY time DESC,id DESC LIMIT 1) FROM watches w
+                   WHERE w.id NOT IN (SELECT id FROM full_series))
+               ORDER BY watch_id, time, id""", expanded.toTypedArray()
         ).use { samples ->
             while (samples.moveToNext()) history.getOrPut(samples.getString(0)) { mutableListOf() }.add(
                 Sample(samples.getLong(1),
                     if (samples.isNull(2)) null else samples.getInt(2) == 1,
                     if (samples.isNull(3)) null else samples.getInt(3),
-                    samples.getString(4))
+                    samples.getString(4), if (samples.isNull(5)) null else samples.getLong(5))
             )
         }
         return readableDatabase.rawQuery(
-            "SELECT id, slug, product, label, enabled, swatch FROM watches ORDER BY product, label", null
+            "SELECT id, slug, product, label, enabled, swatch, synced, admin_enabled, last_success FROM watches ORDER BY product, label", null
         ).use { cursor ->
             buildList {
                 while (cursor.moveToNext()) {
                     val id = cursor.getString(0)
                     add(Watch(id, cursor.getString(1), cursor.getString(2),
                         cursor.getString(3), cursor.getInt(4) == 1, history[id].orEmpty(),
-                        Swatch.decode(cursor.getString(5))))
+                        Swatch.decode(cursor.getString(5)),
+                        if (cursor.isNull(6)) null else cursor.getLong(6), cursor.getInt(7) == 1,
+                        if (cursor.isNull(8)) null else cursor.getLong(8)))
                 }
             }
         }
@@ -178,11 +199,12 @@ class TrackerStore(context: Context, version: Int = SCHEMA_VERSION) :
             put("quantity", sample.quantity)
             put("error", sample.error)
         })
-        if (sample.available != null) {
+        val available = sample.available
+        if (available != null) {
             writableDatabase.update("watches", ContentValues().apply {
-                put("previous", if (sample.available) 1 else 0)
-                put("pending", if (sample.available &&
-                    (state.second || shouldNotify(state.first, sample.available))) 1 else 0)
+                put("previous", if (available) 1 else 0)
+                put("pending", if (available &&
+                    (state.second || shouldNotify(state.first, available))) 1 else 0)
             }, "id=?", arrayOf(id))
         }
     }
@@ -198,6 +220,83 @@ class TrackerStore(context: Context, version: Int = SCHEMA_VERSION) :
         if (post(watch)) writableDatabase.execSQL("UPDATE watches SET pending=0 WHERE id=?", arrayOf(id))
     }
 
+    @Synchronized
+    fun mirror(selection: Selection, disabled: Set<String>) {
+        transaction {
+            val db = writableDatabase
+            val existing = db.rawQuery("SELECT id FROM watches", null).use { rows ->
+                buildSet { while (rows.moveToNext()) add(rows.getString(0)) }
+            }
+            for (id in existing - selection.watches.keys) db.delete("watches", "id=?", arrayOf(id))
+            for (sub in selection.watches.values) {
+                val fields = ContentValues().apply {
+                    put("id", sub.id)
+                    put("slug", sub.slug)
+                    put("product", sub.product)
+                    put("label", sub.label)
+                    put("enabled", sub.enabled)
+                    put("admin_enabled", sub.slug !in disabled)
+                    putNull("previous")
+                    put("pending", 0)
+                }
+                if (sub.id in existing) db.update("watches", fields, "id=?", arrayOf(sub.id))
+                else db.insertOrThrow("watches", null, fields)
+            }
+            db.execSQL("UPDATE watches SET synced=0 WHERE synced IS NULL")
+        }
+        reload()
+    }
+
+    @Synchronized
+    fun applyPage(ids: List<String>, page: SyncPage) {
+        transaction {
+            val db = writableDatabase
+            val insert = db.compileStatement("""INSERT OR REPLACE INTO samples
+                (watch_id,time,available,quantity,error,slot) VALUES(?,?,?,?,?,?)""")
+            insert.use {
+                for (id in ids) {
+                    val first = page.rows.minOfOrNull { it.time }
+                    if (first != null) db.delete("samples", "watch_id=? AND slot IS NULL AND time>=?",
+                        arrayOf(id, first.toString()))
+                    for (row in page.rows) {
+                        // Before a SKU first appeared in a successful block it had no observation.
+                        if (row.error == null && id !in row.values) continue
+                        val sample = row.sample(id)
+                        it.clearBindings()
+                        it.bindString(1, id)
+                        it.bindLong(2, sample.time)
+                        sample.available?.let { a -> insert.bindLong(3, if (a) 1L else 0L) }
+                        sample.quantity?.let { q -> insert.bindLong(4, q.toLong()) }
+                        sample.error?.let { e -> insert.bindString(5, e) }
+                        it.bindLong(6, row.slot)
+                        it.executeInsert()
+                    }
+                    val progress = ContentValues().apply {
+                        put("last_success", page.lastSuccess)
+                        put("admin_enabled", page.enabled)
+                        if (page.before == null) put("synced", page.through)
+                    }
+                    db.update("watches", progress, "id=?", arrayOf(id))
+                }
+            }
+            db.delete("samples", "time < ?", arrayOf((page.serverTime - 30 * DAY_MS).toString()))
+        }
+        reload()
+    }
+
+    @Synchronized
+    fun mayNotify(id: String, slug: String, at: Long): Boolean =
+        readableDatabase.rawQuery("""SELECT 1 FROM watches WHERE id=? AND slug=? AND enabled=1 AND admin_enabled=1
+            AND NOT EXISTS (SELECT 1 FROM samples WHERE watch_id=? AND time>=? AND available=0)""",
+            arrayOf(id, slug, id, at.toString())).use { it.moveToFirst() }
+
+    @Synchronized
+    fun clearAccount() {
+        writableDatabase.delete("watches", null, null)
+        expanded.clear()
+        reload()
+    }
+
     private inline fun transaction(action: () -> Unit) {
         writableDatabase.beginTransaction()
         try {
@@ -209,9 +308,21 @@ class TrackerStore(context: Context, version: Int = SCHEMA_VERSION) :
     }
 
     companion object {
-        const val SCHEMA_VERSION = 2
+        const val SCHEMA_VERSION = 3
+        private fun addServerColumns(db: SQLiteDatabase) {
+            // Earlier versions also queued initial availability. Its origin cannot be reconstructed.
+            db.execSQL("UPDATE watches SET pending=0 WHERE pending=1")
+            db.execSQL("ALTER TABLE watches ADD COLUMN synced INTEGER")
+            db.execSQL("ALTER TABLE watches ADD COLUMN admin_enabled INTEGER NOT NULL DEFAULT 1")
+            db.execSQL("ALTER TABLE watches ADD COLUMN last_success INTEGER")
+            db.execSQL("ALTER TABLE samples ADD COLUMN slot INTEGER")
+            db.execSQL("CREATE UNIQUE INDEX sample_slot ON samples(watch_id, slot)")
+            db.execSQL("CREATE INDEX samples_expiry ON samples(time)")
+        }
+
         // Key = version to migrate from. Add an entry here whenever SCHEMA_VERSION is raised.
         private val MIGRATIONS: Map<Int, (SQLiteDatabase) -> Unit> = mapOf(
+            2 to ::addServerColumns,
             1 to { db -> db.execSQL("ALTER TABLE watches ADD COLUMN swatch TEXT") },
         )
     }

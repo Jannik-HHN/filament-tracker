@@ -62,7 +62,7 @@ class WifiNetworkPolicyTest {
         assertSame(base, policy.clientForRequest(base))
         settings.setWifiOnly(true)
         assertTrue(NetworkSettings(context).wifiOnly.value)
-        assertThrows(WifiRequiredException::class.java) { ShopClient(policy::clientForRequest).load("pla-palette") }
+        assertThrows(WifiRequiredException::class.java) { ShopClient(clientForRequest = policy::clientForRequest).load("pla-palette") }
         settings.setWifiOnly(false)
         assertFalse(NetworkSettings(context).wifiOnly.value)
         assertSame(base, policy.clientForRequest(base))
@@ -95,7 +95,7 @@ class WifiNetworkPolicyTest {
     fun `Android 8 also rejects mobile before any shop request`() {
         settings.setWifiOnly(true)
         connect(ConnectivityManager.TYPE_MOBILE, NetworkCapabilities.TRANSPORT_CELLULAR)
-        assertThrows(WifiRequiredException::class.java) { ShopClient(policy::clientForRequest).load("pla-palette") }
+        assertThrows(WifiRequiredException::class.java) { ShopClient(clientForRequest = policy::clientForRequest).load("pla-palette") }
     }
 
     @Test

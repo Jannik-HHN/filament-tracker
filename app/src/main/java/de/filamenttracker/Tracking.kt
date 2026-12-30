@@ -52,7 +52,8 @@ class TrackerApplication : Application(), Configuration.Provider {
     val networkSettings by lazy { NetworkSettings(this) }
     val scheduleSettings by lazy { ScheduleSettings(this) }
     private val networkPolicy by lazy { WifiNetworkPolicy(this, networkSettings) }
-    val shop by lazy { ShopClient(networkPolicy::clientForRequest) }
+    val cloud by lazy { CloudTracking(this, networkPolicy) }
+    val shop by lazy { ShopClient(clientForRequest = networkPolicy::clientForRequest) }
     val swatches by lazy { SwatchLoader(shop) }
     val themeSettings by lazy { ThemeSettings(this) }
     val engine by lazy { TrackingEngine(store, shop, StockNotifications(this), swatches::load) }
@@ -66,6 +67,7 @@ class TrackerApplication : Application(), Configuration.Provider {
     // Performs a small database read; call off the main thread.
     @Synchronized
     fun schedulePeriodic() {
+        if (cloud.serverMode) return
         val active = try {
             store.hasEnabledWatches()
         } catch (e: SQLiteException) {
@@ -119,7 +121,9 @@ class StockNotifications(private val context: Context) {
             manager.areNotificationsEnabled() &&
             manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
 
-    fun post(watch: Watch): Boolean {
+    fun post(watch: Watch) = post(watch, null)
+
+    fun post(watch: Watch, observedAt: Long?): Boolean {
         if (!enabled()) {
             Log.w("FilamentTracker", "Benachrichtigungen sind deaktiviert; Meldung bleibt ausstehend.")
             return false
@@ -127,12 +131,18 @@ class StockNotifications(private val context: Context) {
         val intent = PendingIntent.getActivity(context, 0,
             Intent(Intent.ACTION_VIEW, Uri.parse(watch.shopUrl)),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val body = if (observedAt == null) context.getString(R.string.notification_body, watch.label) else {
+            val time = java.time.Instant.ofEpochMilli(observedAt).atZone(java.time.ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+            "${watch.label} · um $time als verfügbar erkannt"
+        }
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(R.string.notification_title, watch.product))
-            .setContentText(context.getString(R.string.notification_body, watch.label))
+            .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle()
-                .bigText(context.getString(R.string.notification_body, watch.label)))
+                .bigText(body))
+            .apply { observedAt?.let { setTimeoutAfter((it + 600_000 - System.currentTimeMillis()).coerceAtLeast(1)) } }
             .setContentIntent(intent)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
@@ -273,6 +283,7 @@ class StockWorker(context: Context, parameters: WorkerParameters) : CoroutineWor
     override suspend fun doWork(): Result {
         return try {
             val app = applicationContext as TrackerApplication
+            if (app.cloud.serverMode) return Result.success()
             // Nothing to track: stop waking the device until a watch is enabled again.
             if (!app.engine.check()) app.schedulePeriodic()
             // Individual fetch errors are stored as gaps and retried at the next scheduled check.

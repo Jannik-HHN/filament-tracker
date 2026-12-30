@@ -27,7 +27,7 @@ class TrackerStoreTest {
 
     @After fun cleanup() { store.close() }
 
-    @Test fun `notify initially and on restock but not on repeated availability or network error`() {
+    @Test fun `notify only after confirmed sold out then available`() {
         var count = 0
         fun sample(available: Boolean?, error: String? = null) {
             store.record(variant.id, Sample(now + count, available, if (available == true) 20 else null, error))
@@ -37,14 +37,17 @@ class TrackerStoreTest {
         sample(true)
         sample(null, "Timeout")
         sample(true)
-        assertEquals(1, count)
+        assertEquals(0, count)
         sample(false)
+        sample(null, "Timeout")
         sample(true)
-        assertEquals(2, count)
-        assertEquals(6, store.watches.value.single().samples.size)
+        sample(true)
+        assertEquals(1, count)
+        assertEquals(8, store.watches.value.single().samples.size)
     }
 
     @Test fun `denied notifications survive restart but sold-out clears pending delivery`() {
+        store.record(variant.id, Sample(now - 1, false, 0))
         store.record(variant.id, Sample(now, true, 20))
         store.deliverPending(variant.id) { false }
         store.close()
@@ -72,7 +75,7 @@ class TrackerStoreTest {
         store.record(variant.id, Sample(now + 2, true, 20))
         var delivered = false
         store.deliverPending(variant.id) { delivered = true; true }
-        assertTrue(delivered)
+        assertFalse(delivered)
     }
 
     @Test fun `selection preserves other products and deletion cascades to samples`() {

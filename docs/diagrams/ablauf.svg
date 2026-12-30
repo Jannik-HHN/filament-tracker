@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 760" role="img" aria-labelledby="title desc">
+<title id="title">Messung, Alarm und Verlauf</title>
+<desc id="desc">Beispiel mit einem ausverkauften Produkt, einem Timeout, einer späteren Verfügbarkeit und dem nächsten Öffnen der App.</desc>
+<defs>
+ <style>
+ text{font:16px system-ui,sans-serif;fill:#173448}
+ .heading{font-weight:bold;font-size:28px}.col{fill:white;font-weight:bold}
+ .lane{stroke:#b8cbd8;stroke-dasharray:6 6}
+ .line{stroke:#476981;stroke-width:2;marker-end:url(#arrow);fill:none}
+ .time{font-weight:bold;fill:#08735e}.small{font-size:14px;fill:#435f73}
+ </style>
+ <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5 0 7Z" fill="#476981"/></marker>
+</defs>
+<rect width="1100" height="760" rx="20" fill="#f8fafc"/>
+<text class="heading" x="30" y="46">Eine Meldung für PLA Basic Weiß</text>
+<text x="30" y="78">Anna hat Weiß abonniert, Ben nur Schwarz. Beide Apps sind geschlossen.</text>
+<rect x="106" y="106" width="968" height="50" rx="12" fill="#123c50"/>
+<g text-anchor="middle" class="col">
+ <text class="col" x="190" y="137">Prüfung</text>
+ <text class="col" x="410" y="137">DynamoDB</text>
+ <text class="col" x="640" y="137">Versand</text>
+ <text class="col" x="807" y="137">API</text>
+ <text class="col" x="983" y="137">Android</text>
+</g>
+<rect x="20" y="244" width="1060" height="76" rx="10" fill="#ffefd9"/>
+<rect x="20" y="327" width="1060" height="215" rx="10" fill="#e1f4ef"/>
+<path class="lane" d="M190 156V685M410 156V685M640 156V685M807 156V685M983 156V685"/>
+<g class="time">
+ <text class="time" x="36" y="209">14:00</text><text class="time" x="36" y="288">14:10</text>
+ <text class="time" x="36" y="372">14:20</text><text class="time" x="36" y="458">14:21</text>
+ <text class="time" x="36" y="594">18:00</text>
+</g>
+<path class="line" d="M190 207H407"/>
+<text x="219" y="195">Ausverkauft</text>
+<text x="438" y="211" class="small">Bestätigter Ausgangswert · kein Alarm</text>
+<path class="line" d="M190 285H407"/>
+<text x="219" y="272">Timeout</text>
+<text x="438" y="289" class="small">Lücke im Verlauf · letzter bestätigter Zustand bleibt erhalten</text>
+<path class="line" d="M190 370H407"/>
+<text x="219" y="357">Verfügbar</text>
+<text x="438" y="367">Messung, Zustand und Auftrag</text>
+<text x="438" y="389" class="small">gemeinsam speichern</text>
+<path class="line" d="M640 440H413"/>
+<text x="426" y="427">Abo und Gerät prüfen</text>
+<path class="line" d="M410 473H637"/>
+<text x="445" y="464" class="small">Nur Anna ist berechtigt</text>
+<path class="line" d="M640 509H980"/>
+<text x="662" y="495">FCM · Restlaufzeit bis 14:30</text>
+<path class="line" d="M983 594H810"/>
+<text x="819" y="580">App geöffnet</text>
+<path class="line" d="M807 609H413"/>
+<text x="450" y="597">Fehlende Messungen anfordern</text>
+<path class="line" d="M410 650H804M807 650H980"/>
+<text x="439" y="639">Verlauf je eigener Auswahl</text>
+<text x="826" y="639">Cache ergänzen</text>
+<rect x="20" y="696" width="1060" height="46" rx="10" fill="#eaf1f7"/>
+<text class="small" x="42" y="725">Beispielzeiten · Auch bei verpasstem Push enthält der nächste Datenabgleich alle gespeicherten Messungen.</text>
+</svg>
