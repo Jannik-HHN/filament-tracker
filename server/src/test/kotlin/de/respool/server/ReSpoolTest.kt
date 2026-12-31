@@ -58,6 +58,30 @@ class ReSpoolTest {
         assertNotNull(db.get(headKey("pla-9")))
     }
 
+    @Test fun sameDeviceReceivesDifferentRestocksSixHoursApart() {
+        val birch = ShopVariant("456", "pla-wood", "PLA Wood", "Klassische Birke", false, 0)
+        db.config += Config(birch.slug, birch.product, true)
+        sample(false)
+        poller.record(birch.slug, time, time, listOf(birch), null)
+        subscribe("anna")
+        api.update("anna", Changes(api.selection("anna").revision, UUID.randomUUID().toString(),
+            listOf(Change(birch.slug, birch.id, true))))
+        val sent = mutableListOf<Alert>()
+        val dispatch = Dispatcher(db, { sent += it; Delivery.Ok }, { time })
+        sample(true)
+        val first = time
+        dispatch.run { 45_000 }
+        repeat(36) { index ->
+            time += INTERVAL_MS
+            val variant = if (index == 35) birch.copy(available = true, quantity = 1) else birch
+            poller.record(birch.slug, time, time, listOf(variant), null)
+            dispatch.run { 45_000 }
+        }
+        assertEquals(listOf(sku.id, birch.id), sent.map { it.watch.id })
+        assertEquals(listOf(first, first + 6 * 60 * 60_000L), sent.map { it.at })
+        assertEquals(sent.first().target, sent.last().target)
+    }
+
     @Test fun separateRecipientsAndHistory() {
         sample(false)
         repeat(5) { subscribe("user$it", it != 0) }

@@ -12,11 +12,21 @@ Android 8.0 oder neuer. Das Projekt unterstützt lokalen Betrieb und Server-Trac
 ![Systemarchitektur](docs/diagrams/architektur.svg)
 
 - AWS prüft alle zehn Minuten die freigegebenen Familien. Zu Beginn sind 17 von 25 aktiv. Ein Abruf liefert alle Varianten der Familie, unabhängig von der Anzahl angemeldeter Nutzer. Der Admin kann Familien in DynamoDB freigeben oder abschalten.
-- Jedes eingeladene Konto hat eine eigene Auswahl. Ein Push erfolgt nur bei einem bestätigten Wechsel von ausverkauft zu verfügbar. Meldungen verfallen zehn Minuten nach der Beobachtung. Bei geöffneter App erscheint der Hinweis direkt in der App.
+- Jedes eingeladene Konto hat eine eigene Auswahl. [Benachrichtigungen im Serverbetrieb](#benachrichtigungen-im-serverbetrieb) gibt es für aktiv verfolgte Varianten, sobald sie wieder verfügbar sind.
 - Beim Öffnen und bei der Rückkehr in den Vordergrund lädt die App fehlende Messungen für die ausgewählten Varianten. „Aktualisieren“ verwendet den Serverstand. Die letzten 30 Tage stehen als Verlauf zur Verfügung, soweit bereits Messungen vorliegen. Kurze Verfügbarkeiten zwischen zwei Abrufen können unentdeckt bleiben.
 - „Nur WLAN“ beschränkt die appgesteuerten Datenabrufe einschließlich Farbmuster. Browser-Anmeldung, Push-Dienst und externe Links können unabhängig davon Mobilfunk verwenden.
 - Nach dem ersten erfolgreichen Wechsel beendet die App ihre lokalen Prüfaufträge. Bisherige Abos ausgeschalteter Familien warten auf die Freigabe durch den Admin. Ein Logout entfernt die Gerätebindung und den lokalen Cache. Abos des Kontos und die gemeinsame Messreihe bleiben bestehen.
 - Ohne `app/src/main/assets/cloud.json` baut Gradle die lokale Version und ignoriert eine vorhandene `app/google-services.json`. Für die spätere Bereitstellung beide Dateien gemäß Anleitung einrichten und das APK neu bauen. Das Repository enthält keine betriebsbereiten Cloud-Zugänge.
+
+### Benachrichtigungen im Serverbetrieb
+
+**Wann kommt eine Meldung?** Der Server muss für dieselbe Variante erst „Ausverkauft“ und danach „Verfügbar“ feststellen. Schon ein einziges Stück reicht. Die erste Messung, das Aktivieren des Trackings und reine Mengenänderungen lösen keine Meldung aus.
+
+Es gibt **keine zusätzliche Wartezeit** zwischen Meldungen. Erkennt der Server um 09:20 Uhr Bestand, um 09:30 Uhr einen Ausverkauf und um 09:40 Uhr wieder Bestand, kann er um 09:20 und 09:40 Uhr jeweils eine Meldung senden. Bleibt der kurze Ausverkauf zwischen zwei Prüfungen unbemerkt, gibt es keine zweite Meldung.
+
+**Wie lange bleibt die Meldung sichtbar?** Die App nimmt einen Push nur innerhalb von zehn Minuten nach der Messung an. Bei geöffneter App erscheint ein kurzer Hinweis direkt in der App. Im Hintergrund zeigt Android eine Benachrichtigung mit dem Messzeitpunkt. Für diese Anzeige gibt es kein Zeitlimit. Eine neue Meldung zur selben Variante ersetzt die vorherige.
+
+Du kannst die Benachrichtigung antippen, um die Variante im Shop zu öffnen, oder sie wegwischen. Bei Ausverkauf sendet der Server keinen Löschbefehl. Die App entfernt die Meldung, wenn beim nächsten Abgleich die letzte Messung „Ausverkauft“ zeigt, etwa beim Öffnen oder Aktualisieren der App. Auch beim Pausieren oder Entfernen der Variante sowie beim Abmelden verschwinden die zugehörigen Meldungen.
 
 ## Lokaler Betrieb ohne Konto
 

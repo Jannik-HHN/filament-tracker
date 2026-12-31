@@ -138,14 +138,17 @@ class StockNotifications(private val context: Context) {
         }
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(context.getString(R.string.notification_title, watch.product))
+            .setContentTitle(if (observedAt == null) context.getString(R.string.notification_title, watch.product)
+                else watch.product)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle()
                 .bigText(body))
-            .apply { observedAt?.let { setTimeoutAfter((it + 600_000 - System.currentTimeMillis()).coerceAtLeast(1)) } }
+            // CloudTracking rejects expired and duplicate events before posting.
+            // Keep the timestamped observation visible until dismissed or superseded.
+            .apply { observedAt?.let { setWhen(it) } }
             .setContentIntent(intent)
             .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
+            .setOnlyAlertOnce(observedAt == null)
             .build()
         return try {
             manager.notify(watch.id, 1, notification)
