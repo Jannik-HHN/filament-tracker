@@ -189,16 +189,21 @@ fun HistoryChart(samples: List<Sample>, hours: Int, intervalMinutes: Int) {
             pinnedEnd = if (target >= now) null else target.coerceAtLeast(earliestEnd)
         }
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(buildString {
-            if (end == now) append(samples.lastOrNull()?.let { "Geprüft ${relativeTime(it.time)}" } ?: "Noch nicht geprüft")
-            val checked = visible.count { it.available != null }
-            if (checked > 0) {
-                if (isNotEmpty()) append(" · ")
-                append("${visible.count { it.available == true }} von $checked Prüfungen verfügbar")
-            } else if (isEmpty()) append("Keine gültigen Prüfungen")
-        }, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
-        if (canPan) TextButton(onClick = { pinnedEnd = null }, enabled = end < now) { Text("Jetzt") }
+    val availability = remember(samples) {
+        if (samples.isEmpty() || samples.last().available == true) null
+        else samples.lastOrNull { it.available == true }?.let {
+            "Zuletzt verfügbar am ${formatTime(it.time)} Uhr"
+        } ?: "Keine Verfügbarkeit im Verlauf erfasst"
+    }
+    if (availability != null || end < now) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically) {
+            if (availability != null) {
+                Text(availability, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
+                    color = scheme.onSurfaceVariant)
+            }
+            if (end < now) TextButton(onClick = { pinnedEnd = null }) { Text("Jetzt") }
+        }
     }
 }
 

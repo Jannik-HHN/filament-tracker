@@ -76,6 +76,25 @@ class MainActivityTest {
         compose.onNodeWithText("Stündlich", substring = true).assertIsDisplayed()
     }
 
+    @Test fun `last availability uses the entire history even in the eight hour view`() {
+        val store = (compose.activity.application as ReSpoolApplication).store
+        val variant = ShopVariant("123", "test-pla", "Test PLA", "Cyan / Spule", false, 0)
+        val now = System.currentTimeMillis()
+        val lastAvailable = now - 14 * 3_600_000L
+        compose.runOnIdle {
+            store.select(listOf(variant), setOf(variant.id))
+            store.record(variant.id, Sample(lastAvailable - 600_000, true, 10))
+            store.record(variant.id, Sample(lastAvailable, true, null))
+            store.record(variant.id, Sample(now, false, 0))
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Cyan").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Cyan").performClick()
+        compose.onNodeWithText("8 Std").performClick()
+        compose.onNodeWithText("Zuletzt verfügbar am ${formatTime(lastAvailable)} Uhr")
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Geprüft ", substring = true).assertDoesNotExist()
+    }
+
     @Test fun `eight hour range filters history and the chart shows values on touch`() {
         val app = compose.activity.application as ReSpoolApplication
         val variant = ShopVariant("123", "test-pla", "Test PLA", "Cyan / Spule", true, 20)
@@ -87,12 +106,14 @@ class MainActivityTest {
         }
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Cyan").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Cyan").performClick()
-        compose.onNodeWithText("1 von 2 Prüfungen verfügbar", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("8 Std").performClick()
-        compose.onNodeWithText("1 von 1 Prüfungen verfügbar", substring = true).assertIsDisplayed()
-
         val chart = compose.onNodeWithContentDescription("Mengenverlauf", substring = true, useUnmergedTree = true)
-        compose.onNodeWithText("1 von 1 Prüfungen verfügbar", substring = true).performScrollTo()
+        chart.performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Prüfungen verfügbar", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Zuletzt verfügbar", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("8 Std").performClick()
+        val recent = compose.onNodeWithContentDescription("1 Messungen, 1 verfügbar", substring = true,
+            useUnmergedTree = true)
+        recent.performScrollTo().assertIsDisplayed()
         chart.performTouchInput { click(centerRight) }
         compose.onNodeWithText("20 Stk. · ", substring = true, useUnmergedTree = true).assertIsDisplayed()
         chart.assertIsDisplayed()
@@ -110,15 +131,16 @@ class MainActivityTest {
         chart.performTouchInput { swipe(center, centerRight) }
         compose.onNodeWithText("Keine Messungen · Weiterwischen").assertIsDisplayed()
         chart.performTouchInput { swipe(centerRight.copy(x = width - 2f), centerLeft) }
-        compose.onNodeWithText("1 von 1 Prüfungen verfügbar", substring = true).assertIsDisplayed()
+        recent.assertIsDisplayed()
 
         // Drag the eight-hour window back to the first check, then return to live data.
         chart.performTouchInput { swipe(centerLeft.copy(x = 1f), centerRight) }
-        compose.onNodeWithText("0 von 1 Prüfungen verfügbar", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("1 Messungen, 0 verfügbar, 1 ausverkauft", substring = true,
+            useUnmergedTree = true).assertIsDisplayed()
         chart.performTouchInput { click(centerLeft.copy(x = 1f)) }
         compose.onNodeWithText("Ausverkauft · ", substring = true, useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("Jetzt").performClick()
-        compose.onNodeWithText("1 von 1 Prüfungen verfügbar", substring = true).assertIsDisplayed()
+        recent.assertIsDisplayed()
 
         compose.onNodeWithText("24 Std").performClick()
         chart.performTouchInput { swipe(center, centerLeft.copy(x = 1f)) }

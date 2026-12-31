@@ -54,7 +54,9 @@ Die folgenden Angaben zu Prüfintervallen, direktem Shop-Abruf und lokaler Speic
   Ausverkauft, Fehler, Pausiert) und gemeldete Shop-Menge. Antippen klappt Verlauf und Aktionen auf.
 - Lokaler SQLite-Verlauf für 30 Tage, Diagramme für 8 oder 24 Stunden, 7 oder 30 Tage.
   Wische im Diagramm nach rechts zu älteren Messungen und nach links zu neueren.
-  „Jetzt“ bringt dich zum aktuellen Zeitraum zurück. Die Statistik gilt für den sichtbaren Ausschnitt.
+  „Jetzt“ bringt dich zum aktuellen Zeitraum zurück.
+  Bei ausverkauften Varianten zeigt die App unter dem Diagramm die letzte bestätigte Verfügbarkeit
+  aus dem gesamten geladenen Verlauf an, unabhängig vom gewählten Zeitraum.
   Tippe auf eine Messung oder halte den Finger gedrückt und ziehe ihn zum Ablesen über die Kurve.
   Passt der gesamte Verlauf ins Diagramm, reicht zum Ablesen auch direktes Wischen.
 - Tracking pausieren und wieder aktivieren, ohne den Verlauf zu verlieren.
