@@ -53,8 +53,10 @@ Die folgenden Angaben zu Prüfintervallen, direktem Shop-Abruf und lokaler Speic
 - Kompakte Übersicht nach Produkt gruppiert: Farbsymbol, Farbname, Status (Verfügbar,
   Ausverkauft, Fehler, Pausiert) und gemeldete Shop-Menge. Antippen klappt Verlauf und Aktionen auf.
 - Lokaler SQLite-Verlauf für 30 Tage, Diagramme für 8 oder 24 Stunden, 7 oder 30 Tage.
-  Antippen oder waagerechtes Wischen über das Diagramm zeigt die Messung an dieser Stelle
-  (Shop-Menge bzw. Ausverkauft/Fehler mit Zeitpunkt).
+  Wische im Diagramm nach rechts zu älteren Messungen und nach links zu neueren.
+  „Jetzt“ bringt dich zum aktuellen Zeitraum zurück. Die Statistik gilt für den sichtbaren Ausschnitt.
+  Tippe auf eine Messung oder halte den Finger gedrückt und ziehe ihn zum Ablesen über die Kurve.
+  Passt der gesamte Verlauf ins Diagramm, reicht zum Ablesen auch direktes Wischen.
 - Tracking pausieren und wieder aktivieren, ohne den Verlauf zu verlieren.
   Entfernen löscht auch die Historie (nach Rückfrage).
 - Manuelle Prüfung, sichtbare Abruffehler und Hinweis auf fehlende Benachrichtigungsrechte.
@@ -219,7 +221,7 @@ Speicherung sowie die Migration von Schema 1 und 2 auf Schema 3. Alte ausstehend
 Meldungen werden beim Update verworfen, da sie auch Erstmeldungen enthalten können.
 Compose-UI-Tests prüfen App-Start, Auswahl auf normalen und kleinen Displays
 sowie das Pausieren von Tracking, den gespeicherten WLAN-Schalter, die Designwahl,
-den 8-Stunden-Zeitraum und das Ablesen von Diagrammwerten per Tippen und Wischen.
+das Verschieben des 8-Stunden-Zeitraums über Messlücken hinweg und das Ablesen von Diagrammwerten.
 Netzwerktests prüfen Mobilfunk-/VPN-Sperre, getaktetes WLAN, Android 8,
 abgebrochene Abrufe und die Aktualisierung geplanter Jobs.
 Android-Tests laufen mit Robolectric ohne Emulator.

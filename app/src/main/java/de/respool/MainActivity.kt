@@ -534,13 +534,6 @@ private fun WatchCard(
                     }
                 }
                 HistoryChart(watch.samples, hours, intervalMinutes)
-                val start = System.currentTimeMillis() - hours * 60L * 60 * 1000
-                val visible = watch.samples.filter { it.time >= start }
-                Text(buildString {
-                    append(latest?.let { "Geprüft ${relativeTime(it.time)}" } ?: "Noch nicht geprüft")
-                    if (visible.any { it.available != null }) append(" · ${visible.count { it.available == true }} von " +
-                        "${visible.count { it.available != null }} Prüfungen verfügbar")
-                }, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                 latest?.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.error) }
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(scheme.surfaceContainerHigh)
                     .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),

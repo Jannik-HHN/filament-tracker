@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -154,23 +156,62 @@ internal fun chartRuns(samples: List<Sample>, maxGap: Long): List<List<Sample>> 
     return runs
 }
 
+// The store returns samples in time order. Slice without copying the history on each drag event.
+internal fun historyWindow(samples: List<Sample>, start: Long, end: Long): List<Sample> {
+    fun lowerBound(time: Long): Int {
+        var low = 0
+        var high = samples.size
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (samples[mid].time < time) low = mid + 1 else high = mid
+        }
+        return low
+    }
+    return samples.subList(lowerBound(start), lowerBound(end + 1))
+}
+
 @Composable
 fun HistoryChart(samples: List<Sample>, hours: Int, intervalMinutes: Int) {
-    val maxGap = 2L * intervalMinutes * 60 * 1000
-    val end = System.currentTimeMillis()
-    val start = end - hours * 60L * 60 * 1000
-    val visible = samples.filter { it.time in start..end }
+    val duration = hours * 3_600_000L
+    val now = System.currentTimeMillis()
+    val oldest = maxOf(samples.firstOrNull()?.time ?: now, now - 30 * 24 * 3_600_000L)
+    val earliestEnd = minOf(now, oldest + duration)
+    var pinnedEnd by rememberSaveable(hours) { mutableStateOf<Long?>(null) }
+    val end = pinnedEnd?.coerceIn(earliestEnd, now) ?: now
+    val canPan = earliestEnd < now
+    val visible = historyWindow(samples, end - duration, end)
     val scheme = MaterialTheme.colorScheme
-    if (visible.isEmpty()) {
-        Box(Modifier.fillMaxWidth().height(96.dp)
-            .background(scheme.surfaceContainer, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-            Text("Noch keine Messungen in diesem Zeitraum", style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant)
+    if (visible.isEmpty() && !canPan) {
+        Text("Noch keine Messungen in diesem Zeitraum", style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant)
+    } else {
+        HistoryPlot(visible, hours, intervalMinutes, end, canPan) { target ->
+            pinnedEnd = if (target >= now) null else target.coerceAtLeast(earliestEnd)
         }
-        return
     }
-    // Not keyed: the gesture coroutine below keeps writing to this exact state object.
-    var selected by remember { mutableStateOf<Sample?>(null) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(buildString {
+            if (end == now) append(samples.lastOrNull()?.let { "Geprüft ${relativeTime(it.time)}" } ?: "Noch nicht geprüft")
+            val checked = visible.count { it.available != null }
+            if (checked > 0) {
+                if (isNotEmpty()) append(" · ")
+                append("${visible.count { it.available == true }} von $checked Prüfungen verfügbar")
+            } else if (isEmpty()) append("Keine gültigen Prüfungen")
+        }, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+        if (canPan) TextButton(onClick = { pinnedEnd = null }, enabled = end < now) { Text("Jetzt") }
+    }
+}
+
+@Composable
+private fun HistoryPlot(
+    visible: List<Sample>, hours: Int, intervalMinutes: Int, end: Long, canPan: Boolean,
+    onPan: (Long) -> Unit,
+) {
+    val maxGap = 2L * intervalMinutes * 60 * 1000
+    val start = end - hours * 3_600_000L
+    val scheme = MaterialTheme.colorScheme
+    val currentPan by rememberUpdatedState(onPan)
+    var selected by remember(hours, canPan) { mutableStateOf<Sample?>(null) }
     // The gesture handler outlives recompositions; read the latest window through state, not captured values.
     val currentVisible by rememberUpdatedState(visible)
     val currentRange by rememberUpdatedState(start to end)
@@ -193,7 +234,12 @@ fun HistoryChart(samples: List<Sample>, hours: Int, intervalMinutes: Int) {
             Text("0", style = axis, color = scheme.onSurfaceVariant)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Readout(marker?.let { describe(it) }, marker?.let {
+            val hint = when {
+                visible.isEmpty() -> "Keine Messungen · Weiterwischen"
+                canPan -> "Wischen für Verlauf · Tippen für Wert"
+                else -> "Tippen oder wischen zum Ablesen"
+            }
+            Readout(hint, marker?.let { describe(it) }, marker?.let {
                 with(LocalDensity.current) { inset.toPx() } to (it.time - start).toFloat() / (end - start)
             })
             Canvas(Modifier.fillMaxWidth().height(CHART_HEIGHT)
@@ -203,7 +249,7 @@ fun HistoryChart(samples: List<Sample>, hours: Int, intervalMinutes: Int) {
                         "${visible.count { it.available == false }} ausverkauft, " +
                         "${visible.count { it.available == null }} fehlgeschlagen. Höchste Shop-Menge $max."
                 }
-                .pointerInput(Unit) {
+                .pointerInput(hours, canPan) {
                     val padding = inset.toPx()
                     fun pick(x: Float) {
                         val (from, to) = currentRange
@@ -214,22 +260,28 @@ fun HistoryChart(samples: List<Sample>, hours: Int, intervalMinutes: Int) {
                         // Consumed so a tap on the chart reads a value instead of collapsing the card.
                         val down = awaitFirstDown(requireUnconsumed = false).also { it.consume() }
                         pick(down.position.x)
-                        var scrubbing = false
+                        val (from, to) = currentRange
+                        val width = (size.width - 2 * padding).coerceAtLeast(1f)
+                        var dragging = false
+                        var pan = false
                         while (true) {
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) break
                             val delta = change.position - down.position
-                            if (!scrubbing && delta.getDistance() > viewConfiguration.touchSlop) {
+                            if (!dragging && delta.getDistance() > viewConfiguration.touchSlop) {
                                 // Mostly vertical: hand the gesture to the list so it can scroll.
                                 if (abs(delta.y) > abs(delta.x)) {
                                     selected = null
                                     break
                                 }
-                                scrubbing = true
+                                dragging = true
+                                pan = canPan && change.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis
+                                if (pan) selected = null
                             }
-                            if (scrubbing) {
+                            if (dragging) {
                                 change.consume()
-                                pick(change.position.x)
+                                if (pan) currentPan(to - (delta.x / width * (to - from)).toLong())
+                                else pick(change.position.x)
                             }
                         }
                     }
@@ -303,11 +355,11 @@ private val READOUT_HEIGHT = 30.dp
 
 /** Bubble centered above the selected point and clamped to the chart; a hint while nothing is selected. */
 @Composable
-private fun Readout(text: String?, position: Pair<Float, Float>?) {
+private fun Readout(hint: String, text: String?, position: Pair<Float, Float>?) {
     val scheme = MaterialTheme.colorScheme
     Layout(content = {
         if (text == null) {
-            Text("Tippen oder wischen zum Ablesen", style = MaterialTheme.typography.labelSmall,
+            Text(hint, style = MaterialTheme.typography.labelSmall,
                 color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         } else {
             Text(text, Modifier.background(scheme.inverseSurface, RoundedCornerShape(8.dp))

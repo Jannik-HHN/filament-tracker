@@ -82,7 +82,7 @@ class MainActivityTest {
         val now = System.currentTimeMillis()
         compose.runOnIdle {
             app.store.select(listOf(variant), setOf(variant.id))
-            app.store.record(variant.id, Sample(now - 10 * 60 * 60 * 1000, false, 0))
+            app.store.record(variant.id, Sample(now - 14 * 60 * 60 * 1000, false, 0))
             app.store.record(variant.id, Sample(now - 60 * 60 * 1000, true, 20))
         }
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Cyan").fetchSemanticsNodes().isNotEmpty() }
@@ -96,6 +96,29 @@ class MainActivityTest {
         chart.performTouchInput { click(centerRight) }
         compose.onNodeWithText("20 Stk. · ", substring = true, useUnmergedTree = true).assertIsDisplayed()
         chart.assertIsDisplayed()
+
+        // Holding before dragging keeps the readout active instead of moving the window.
+        chart.performTouchInput {
+            down(center)
+            advanceEventTime(1000)
+            moveTo(centerRight.copy(x = width - 2f))
+            up()
+        }
+        compose.onNodeWithText("20 Stk. · ", substring = true, useUnmergedTree = true).assertIsDisplayed()
+
+        // Drag through a gap in both directions. The chart must stay interactive.
+        chart.performTouchInput { swipe(center, centerRight) }
+        compose.onNodeWithText("Keine Messungen · Weiterwischen").assertIsDisplayed()
+        chart.performTouchInput { swipe(centerRight.copy(x = width - 2f), centerLeft) }
+        compose.onNodeWithText("1 von 1 Prüfungen verfügbar", substring = true).assertIsDisplayed()
+
+        // Drag the eight-hour window back to the first check, then return to live data.
+        chart.performTouchInput { swipe(centerLeft.copy(x = 1f), centerRight) }
+        compose.onNodeWithText("0 von 1 Prüfungen verfügbar", substring = true).assertIsDisplayed()
+        chart.performTouchInput { click(centerLeft.copy(x = 1f)) }
+        compose.onNodeWithText("Ausverkauft · ", substring = true, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Jetzt").performClick()
+        compose.onNodeWithText("1 von 1 Prüfungen verfügbar", substring = true).assertIsDisplayed()
 
         compose.onNodeWithText("24 Std").performClick()
         chart.performTouchInput { swipe(center, centerLeft.copy(x = 1f)) }
