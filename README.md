@@ -52,6 +52,7 @@ Die folgenden Angaben zu Prüfintervallen, direktem Shop-Abruf und lokaler Speic
   Antippen öffnet die konkrete Variante im EU-Shop.
 - Kompakte Übersicht nach Produkt gruppiert: Farbsymbol, Farbname, Status (Verfügbar,
   Ausverkauft, Fehler, Pausiert) und gemeldete Shop-Menge. Antippen klappt Verlauf und Aktionen auf.
+  Öffnest du ein anderes Filament, schließt sich die vorherige Detailansicht automatisch.
 - Lokaler SQLite-Verlauf für 30 Tage, Diagramme für 8 oder 24 Stunden, 7 oder 30 Tage.
   Wische im Diagramm nach rechts zu älteren Messungen und nach links zu neueren.
   „Jetzt“ bringt dich zum aktuellen Zeitraum zurück.

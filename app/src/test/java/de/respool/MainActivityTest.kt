@@ -76,6 +76,29 @@ class MainActivityTest {
         compose.onNodeWithText("Stündlich", substring = true).assertIsDisplayed()
     }
 
+    @Test fun `opening another filament closes details across product groups`() {
+        val store = (compose.activity.application as ReSpoolApplication).store
+        val pla = ShopVariant("123", "test-pla", "Test PLA", "Cyan / Spule", false, 0)
+        val petg = ShopVariant("456", "test-petg", "Test PETG", "Rot / Spule", false, 0)
+        compose.runOnIdle {
+            for (variant in listOf(pla, petg)) store.select(listOf(variant), setOf(variant.id))
+        }
+        fun tapCard(color: String) {
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(color))
+            compose.onNodeWithText(color).performClick()
+        }
+        val cyanDetails = compose.onNodeWithContentDescription("Tracking für Test PLA, Cyan / Spule")
+        val redDetails = compose.onNodeWithContentDescription("Tracking für Test PETG, Rot / Spule")
+        tapCard("Cyan")
+        cyanDetails.performScrollTo().assertIsDisplayed()
+        tapCard("Rot")
+        redDetails.performScrollTo().assertIsDisplayed()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Cyan"))
+        cyanDetails.assertDoesNotExist()
+        tapCard("Rot")
+        redDetails.assertDoesNotExist()
+    }
+
     @Test fun `last availability uses the entire history even in the eight hour view`() {
         val store = (compose.activity.application as ReSpoolApplication).store
         val variant = ShopVariant("123", "test-pla", "Test PLA", "Cyan / Spule", false, 0)

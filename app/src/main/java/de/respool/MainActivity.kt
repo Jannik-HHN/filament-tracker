@@ -178,6 +178,10 @@ private fun ReSpoolScreen() {
     val savingInterval by model.savingInterval.collectAsStateWithLifecycle()
     val themeMode by application.themeSettings.mode.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf(false) }
+    var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(watches) {
+        if (watches.none { it.id == expandedId }) expandedId = null
+    }
     var deleting by remember { mutableStateOf<Watch?>(null) }
     var queued by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -260,7 +264,10 @@ private fun ReSpoolScreen() {
             watches.groupBy { it.product }.forEach { (product, group) ->
                 item(key = "header-$product") { SectionHeader(product, group) }
                 items(group, key = { it.id }) { watch ->
-                    WatchCard(watch, intervalMinutes, onExpanded = { if (signedIn) model.showHistory(watch.id, it) }, onToggle = { model.toggle(watch, it) },
+                    WatchCard(watch, intervalMinutes, expanded = expandedId == watch.id,
+                        onCardClick = { expandedId = if (expandedId == watch.id) null else watch.id },
+                        onExpanded = { if (signedIn) model.showHistory(watch.id, it) },
+                        onToggle = { model.toggle(watch, it) },
                         onRemove = { deleting = watch }, onShop = { openLink(watch.shopUrl) })
                 }
             }
@@ -473,10 +480,10 @@ private fun SectionHeader(product: String, group: List<Watch>) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WatchCard(
-    watch: Watch, intervalMinutes: Int, onExpanded: (Boolean) -> Unit,
+    watch: Watch, intervalMinutes: Int, expanded: Boolean, onCardClick: () -> Unit,
+    onExpanded: (Boolean) -> Unit,
     onToggle: (Boolean) -> Unit, onRemove: () -> Unit, onShop: () -> Unit,
 ) {
-    var expanded by rememberSaveable(watch.id) { mutableStateOf(false) }
     if (watch.through != null) DisposableEffect(watch.id, expanded) {
         if (expanded) onExpanded(true)
         onDispose { if (expanded) onExpanded(false) }
@@ -486,7 +493,7 @@ private fun WatchCard(
     val state = watch.state()
     val latest = watch.latest
     val scheme = MaterialTheme.colorScheme
-    Card(onClick = { expanded = !expanded }, shape = RoundedCornerShape(20.dp),
+    Card(onClick = onCardClick, shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = LocalReSpoolColors.current.card)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
