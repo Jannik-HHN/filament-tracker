@@ -22,6 +22,32 @@ class CloudTest {
         assertEquals(64, request.header("X-Amz-Content-Sha256")!!.length)
     }
 
+    @Test fun collapsedStockoutUsesConsecutiveChecksAcrossSyncPages() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.deleteDatabase("respool.db")
+        val t = 20_000 * DAY_MS
+        ReSpoolStore(app).use { store ->
+            store.mirror(Selection(1, mapOf("1" to Subscription("pla", "1", "PLA", "Red", true, t))), emptySet())
+            fun check(index: Int, quantity: Int = 0, error: String? = null): Observation {
+                val slot = t + index * INTERVAL_MS
+                return Observation(slot, slot + 100, mapOf("1" to quantity), error)
+            }
+            fun sync(vararg rows: Observation): Watch {
+                val end = t + 10 * INTERVAL_MS
+                store.applyPage(listOf("1"), SyncPage(end, 1, end, null, end, true, rows.toList()))
+                return store.watches.value.single().also { assertEquals(1, it.samples.size) }
+            }
+            assertEquals(check(2).time, sync(check(2), check(3)).soldOutSince(10))
+            assertEquals(check(1).time, sync(check(0, 5), check(1)).soldOutSince(10))
+            assertEquals(check(5).time, sync(check(5)).soldOutSince(10))
+            assertEquals(check(7).time, sync(check(6, error = "Timeout"), check(7)).soldOutSince(10))
+            assertNull(sync(check(8, 2)).soldOutSince(10))
+            assertEquals(check(9).time, sync(check(9), check(10)).soldOutSince(10))
+            store.showHistory("1", true)
+            assertEquals(check(9).time, store.watches.value.single().soldOutSince(10))
+        }
+    }
+
     @Test fun syncProgressAndAccountIsolation() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         app.deleteDatabase("respool.db")

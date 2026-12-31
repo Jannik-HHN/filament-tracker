@@ -108,10 +108,14 @@ class MainActivityTest {
             store.select(listOf(variant), setOf(variant.id))
             store.record(variant.id, Sample(lastAvailable - 600_000, true, 10))
             store.record(variant.id, Sample(lastAvailable, true, null))
+            store.record(variant.id, Sample(now - 20 * 60_000L, false, 0))
             store.record(variant.id, Sample(now, false, 0))
         }
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Cyan").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("seit ${formatTime(now - 20 * 60_000L)}").assertIsDisplayed()
+        compose.onNodeWithText("Zuletzt aktualisiert", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Cyan").performClick()
+        compose.onNodeWithText("Zuletzt aktualisiert am ${formatTime(now)} Uhr").assertIsDisplayed()
         compose.onNodeWithText("8 Std").performClick()
         compose.onNodeWithText("Zuletzt verfügbar am ${formatTime(lastAvailable)} Uhr")
             .performScrollTo().assertIsDisplayed()

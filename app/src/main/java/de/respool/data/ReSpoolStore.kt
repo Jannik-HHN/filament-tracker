@@ -67,6 +67,34 @@ class ReSpoolStore(context: Context, version: Int = SCHEMA_VERSION) :
 
     private val expanded = mutableSetOf<String>()
 
+    // Keep only the start time across UI reloads. Older sync pages can extend a streak.
+    private val soldOutStarts = mutableMapOf<String, Long>()
+
+    private fun serverSoldOutSince(id: String, latest: Sample?): Long? {
+        if (latest?.available != false || latest.slot == null) return null
+        return soldOutStarts.getOrPut(id) {
+            var expected = requireNotNull(latest.slot)
+            var since = latest.time
+            readableDatabase.rawQuery(
+                """SELECT slot, time, available FROM samples
+                   WHERE watch_id=? AND slot < ? ORDER BY slot DESC""",
+                arrayOf(id, latest.slot.toString())
+            ).use { rows ->
+                while (rows.moveToNext()) {
+                    expected -= INTERVAL_MS
+                    if (rows.getLong(0) != expected || rows.isNull(2) || rows.getInt(2) != 0) break
+                    since = rows.getLong(1)
+                }
+            }
+            since
+        }
+    }
+
+    private fun expireSamples(cutoff: Long) {
+        writableDatabase.delete("samples", "time < ?", arrayOf(cutoff.toString()))
+        soldOutStarts.values.removeAll { it < cutoff }
+    }
+
     @Synchronized
     fun showHistory(id: String, show: Boolean) {
         if (if (show) expanded.add(id) else expanded.remove(id)) reload()
@@ -105,7 +133,8 @@ class ReSpoolStore(context: Context, version: Int = SCHEMA_VERSION) :
                         cursor.getString(3), cursor.getInt(4) == 1, history[id].orEmpty(),
                         Swatch.decode(cursor.getString(5)),
                         if (cursor.isNull(6)) null else cursor.getLong(6), cursor.getInt(7) == 1,
-                        if (cursor.isNull(8)) null else cursor.getLong(8)))
+                        if (cursor.isNull(8)) null else cursor.getLong(8),
+                        serverSoldOutSince(id, history[id]?.lastOrNull())))
                 }
             }
         }
@@ -167,6 +196,7 @@ class ReSpoolStore(context: Context, version: Int = SCHEMA_VERSION) :
     @Synchronized
     fun remove(id: String) {
         writableDatabase.delete("watches", "id=?", arrayOf(id))
+        soldOutStarts.remove(id)
         reload()
     }
 
@@ -178,8 +208,7 @@ class ReSpoolStore(context: Context, version: Int = SCHEMA_VERSION) :
         if (samples.isEmpty()) return
         transaction {
             samples.forEach { (id, sample) -> recordInternal(id, sample) }
-            writableDatabase.delete("samples", "time < ?",
-                arrayOf((samples.values.maxOf { it.time } - 30L * 24 * 60 * 60 * 1000).toString()))
+            expireSamples(samples.values.maxOf { it.time } - 30 * DAY_MS)
         }
         reload()
     }
@@ -227,6 +256,7 @@ class ReSpoolStore(context: Context, version: Int = SCHEMA_VERSION) :
             val existing = db.rawQuery("SELECT id FROM watches", null).use { rows ->
                 buildSet { while (rows.moveToNext()) add(rows.getString(0)) }
             }
+            soldOutStarts.keys.retainAll(selection.watches.keys)
             for (id in existing - selection.watches.keys) db.delete("watches", "id=?", arrayOf(id))
             for (sub in selection.watches.values) {
                 val fields = ContentValues().apply {
@@ -279,7 +309,8 @@ class ReSpoolStore(context: Context, version: Int = SCHEMA_VERSION) :
                     db.update("watches", progress, "id=?", arrayOf(id))
                 }
             }
-            db.delete("samples", "time < ?", arrayOf((page.serverTime - 30 * DAY_MS).toString()))
+            if (page.rows.isNotEmpty()) ids.forEach { soldOutStarts.remove(it) }
+            expireSamples(page.serverTime - 30 * DAY_MS)
         }
         reload()
     }
@@ -294,6 +325,7 @@ class ReSpoolStore(context: Context, version: Int = SCHEMA_VERSION) :
     fun clearAccount() {
         writableDatabase.delete("watches", null, null)
         expanded.clear()
+        soldOutStarts.clear()
         reload()
     }
 

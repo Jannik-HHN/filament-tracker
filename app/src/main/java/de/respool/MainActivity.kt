@@ -537,15 +537,17 @@ private fun WatchCard(
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 StatusPill(state)
-                if (watch.through != null) {
-                    val success = watch.lastSuccess
-                    val stale = success == null || System.currentTimeMillis() - success > 2 * INTERVAL_MS
-                    Text(when {
-                        !watch.adminEnabled -> "Vom Admin deaktiviert"
-                        stale -> "Daten veraltet"
-                        else -> relativeTime(requireNotNull(success))
-                    }, style = MaterialTheme.typography.labelSmall,
-                        color = if (stale) scheme.error else scheme.onSurfaceVariant)
+                val stale = watch.through != null && (watch.lastSuccess == null ||
+                    System.currentTimeMillis() - watch.lastSuccess > 2 * INTERVAL_MS)
+                when {
+                    !watch.adminEnabled -> Text("Vom Admin deaktiviert",
+                        style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                    stale -> Text("Daten veraltet", style = MaterialTheme.typography.labelSmall, color = scheme.error)
+                    state == StockState.SOLD_OUT -> {
+                        val since = remember(watch, intervalMinutes) { watch.soldOutSince(intervalMinutes) }
+                        if (since != null) Text("seit ${formatTime(since)}",
+                            style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                    }
                 }
                 val quantity = latest?.quantity
                 if (state == StockState.AVAILABLE && quantity != null) {
@@ -557,6 +559,12 @@ private fun WatchCard(
             Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 HorizontalDivider(color = scheme.outlineVariant)
+                val updated = if (watch.through != null) watch.lastSuccess
+                    else watch.samples.lastOrNull { it.available != null }?.time
+                updated?.let {
+                    Text("Zuletzt aktualisiert am ${formatTime(it)} Uhr",
+                        style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                }
                 val ranges = listOf(8 to "8 Std", 24 to "24 Std", 7 * 24 to "7 Tage", 30 * 24 to "30 Tage")
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(36.dp)) {
                     ranges.forEachIndexed { index, (value, text) ->
