@@ -129,6 +129,31 @@ fun StatusPill(state: StockState, modifier: Modifier = Modifier, text: String = 
     }
 }
 
+// Check continuity on the original samples before skipping the interior of a plateau.
+internal fun chartRuns(samples: List<Sample>, maxGap: Long): List<List<Sample>> {
+    fun connected(a: Sample, b: Sample): Boolean {
+        if (a.quantity == null || b.quantity == null) return false
+        return if (a.slot != null || b.slot != null)
+            a.slot?.plus(de.respool.data.INTERVAL_MS) == b.slot
+        else b.time - a.time <= maxGap
+    }
+
+    val runs = mutableListOf<MutableList<Sample>>()
+    var continues = false
+    samples.forEachIndexed { index, sample ->
+        if (sample.quantity == null) return@forEachIndexed
+        if (!continues) runs.add(mutableListOf())
+        val next = samples.getOrNull(index + 1)
+        val connectedNext = next != null && connected(sample, next)
+        if (!continues || !connectedNext || samples[index - 1].quantity != sample.quantity ||
+            next?.quantity != sample.quantity) {
+            runs.last().add(sample)
+        }
+        continues = connectedNext
+    }
+    return runs
+}
+
 @Composable
 fun HistoryChart(samples: List<Sample>, hours: Int, intervalMinutes: Int) {
     val maxGap = 2L * intervalMinutes * 60 * 1000
@@ -151,6 +176,8 @@ fun HistoryChart(samples: List<Sample>, hours: Int, intervalMinutes: Int) {
     val currentRange by rememberUpdatedState(start to end)
     val marker = selected?.takeIf { it.time in start..end }
     val max = (visible.mapNotNull { it.quantity }.maxOrNull() ?: 1).coerceAtLeast(1)
+    val runs = remember(visible, maxGap) { chartRuns(visible, maxGap) }
+    val failures = remember(visible) { visible.filter { it.available == null && it.quantity == null } }
     val line = scheme.primary
     val soldOut = LocalReSpoolColors.current.onSoldOut
     val failed = scheme.error
@@ -219,33 +246,24 @@ fun HistoryChart(samples: List<Sample>, hours: Int, intervalMinutes: Int) {
                         pathEffect = if (fraction == 1f) null
                             else PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
                 }
-                // Connected runs only: no interpolation across failures, pauses or long Android delays.
-                val runs = mutableListOf<MutableList<Pair<Long, Int>>>()
-                visible.forEachIndexed { index, sample ->
-                    val quantity = sample.quantity ?: return@forEachIndexed
-                    val previous = visible.getOrNull(index - 1)
-                    val gap = if (sample.slot != null || previous?.slot != null)
-                        previous?.slot?.plus(de.respool.data.INTERVAL_MS) != sample.slot
-                    else previous == null || sample.time - previous.time > maxGap
-                    if (previous?.quantity == null || gap) runs.add(mutableListOf())
-                    runs.last() += sample.time to quantity
-                }
                 val fill = Brush.verticalGradient(listOf(line.copy(alpha = 0.28f), line.copy(alpha = 0.02f)),
                     startY = padding, endY = baseline)
                 runs.forEach { run ->
                     val stroke = Path()
-                    run.forEachIndexed { index, (time, quantity) ->
+                    run.forEachIndexed { index, sample ->
+                        val time = sample.time
+                        val quantity = requireNotNull(sample.quantity)
                         if (index == 0) stroke.moveTo(x(time), y(quantity))
                         else {
-                            stroke.lineTo(x(time), y(run[index - 1].second))
+                            stroke.lineTo(x(time), y(requireNotNull(run[index - 1].quantity)))
                             stroke.lineTo(x(time), y(quantity))
                         }
                     }
                     if (run.size > 1) {
                         val area = Path().apply {
                             addPath(stroke)
-                            lineTo(x(run.last().first), baseline)
-                            lineTo(x(run.first().first), baseline)
+                            lineTo(x(run.last().time), baseline)
+                            lineTo(x(run.first().time), baseline)
                             close()
                         }
                         drawPath(area, fill)
@@ -259,9 +277,10 @@ fun HistoryChart(samples: List<Sample>, hours: Int, intervalMinutes: Int) {
                 }
                 fun point(sample: Sample) = Offset(x(sample.time), sample.quantity?.let(::y) ?: baseline)
                 val dot = if (visible.size > 60) 1.6.dp.toPx() else 2.8.dp.toPx()
-                visible.forEach { sample ->
-                    if (sample.available == null || sample.quantity != null) drawCircle(color(sample), dot, point(sample))
+                runs.forEach { run ->
+                    run.forEach { sample -> drawCircle(color(sample), dot, point(sample)) }
                 }
+                failures.forEach { drawCircle(failed, dot, point(it)) }
                 marker?.let { sample ->
                     val position = point(sample)
                     drawLine(guide.copy(alpha = 0.6f), Offset(position.x, 0f), Offset(position.x, size.height),
