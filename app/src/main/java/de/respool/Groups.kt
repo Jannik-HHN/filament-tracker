@@ -25,7 +25,7 @@ fun GroupCard(group: TrackingGroup, watches: List<Watch>, model: ReSpoolViewMode
               edit: () -> Unit, openLink: (String) -> Unit) {
     var deleting by remember { mutableStateOf(false) }
     val members = watches.filter { it.id in group.members }
-    val round = members.mapNotNull { it.latest?.let { sample -> sample.slot ?: sample.time } }.maxOrNull()
+    val round = members.filter { it.adminEnabled }.mapNotNull { it.latest?.let { sample -> sample.slot ?: sample.time } }.maxOrNull()
     fun status(w: Watch) = w.latest?.takeIf { w.adminEnabled && (it.slot ?: it.time) == round }?.available
     val count = members.count { status(it) == true }
     Card(Modifier.fillMaxWidth()) {
@@ -34,6 +34,9 @@ fun GroupCard(group: TrackingGroup, watches: List<Watch>, model: ReSpoolViewMode
                 Column(Modifier.weight(1f)) {
                     Text(group.name, style = MaterialTheme.typography.titleLarge)
                     Text(if (group.enabled) "$count von ${group.members.size} verfügbar" else "Gruppe pausiert")
+                    if (group.enabled && round != null) {
+                        Text("Stand vom ${formatTime(round)} Uhr", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
                 Switch(group.enabled, { model.editGroup(GroupEdit(group.id, group.copy(enabled = it))) },
                     Modifier.semantics { contentDescription = "Gruppenalarm für ${group.name}" })
@@ -78,7 +81,9 @@ fun GroupEditor(original: TrackingGroup?, watches: List<Watch>, model: ReSpoolVi
     val id = remember { original?.id ?: UUID.randomUUID().toString() }
     var name by remember { mutableStateOf(original?.name.orEmpty()) }
     var selected by remember { mutableStateOf(original?.members.orEmpty()) }
-    var mute by remember { mutableStateOf(original == null) }
+    // Keep a group-only selection group-only when adding a new variant.
+    var mute by remember { mutableStateOf(original == null || watches.none { it.id in original.members && it.enabled }) }
+    var saving by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp)) {
@@ -88,12 +93,15 @@ fun GroupEditor(original: TrackingGroup?, watches: List<Watch>, model: ReSpoolVi
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(name, { if (it.length <= 80) name = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         label = { Text("Gruppenname") })
-                    Text("Du wirst benachrichtigt, sobald nach einem Ausverkauf wieder alle ausgewählten Varianten verfügbar sind.")
+                    Text("Die erste Prüfung nach dem Speichern ist still. Sobald nach einem Ausverkauf alle Varianten zusammen verfügbar sind, erhältst du eine Meldung.")
                     Row(Modifier.fillMaxWidth().toggleable(mute, role = Role.Checkbox) { mute = it },
                         verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(mute, null)
                         Text("Einzelalarme für diese Auswahl ausschalten", Modifier.padding(10.dp))
                     }
+                    Text(if (mute) "Nur die Gruppen melden sich. Die Einzelalarme bleiben auch nach dem Löschen der Gruppe aus."
+                        else "Bestehende Einzelalarme bleiben unverändert. Aktive Varianten melden sich auch einzeln.",
+                        style = MaterialTheme.typography.bodySmall)
                     Text("${selected.size} ausgewählt · mindestens 2", style = MaterialTheme.typography.labelLarge)
                     watches.forEach { watch ->
                         val checked = watch.id in selected
@@ -109,9 +117,10 @@ fun GroupEditor(original: TrackingGroup?, watches: List<Watch>, model: ReSpoolVi
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = close) { Text("Abbrechen") }
-                    Button(enabled = selected.size >= 2 && name.isNotBlank(), onClick = {
+                    Button(enabled = !saving && selected.size >= 2 && name.isNotBlank(), onClick = {
+                        saving = true
                         val group = TrackingGroup(id, name.trim(), selected, original?.enabled ?: true)
-                        model.editGroup(GroupEdit(id, group), mute, close)
+                        model.editGroup(GroupEdit(id, group), mute, done = close, failed = { saving = false })
                     }) { Text("Speichern") }
                 }
             }

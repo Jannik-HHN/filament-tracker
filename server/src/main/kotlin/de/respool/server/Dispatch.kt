@@ -66,9 +66,11 @@ class Dispatcher(
         val recipients = job.account?.let { listOfNotNull(db.get(userKey(it))) } ?: db.list("USERS")
         for (user in recipients) {
             val sub = user.key.sk
-            if (job.account == null && user.read<Selection>().watches.keys.none { it in job.ids }) continue
+            val snapshot = user.read<Selection>()
+            val ids = if (job.account == null) job.ids.filter { snapshot.watches[it]?.enabled == true } else job.ids
+            if (ids.isEmpty()) continue
             for (deviceRow in db.list("DEV#$sub")) {
-                for (id in job.ids) {
+                for (id in ids) {
                     if (remaining() < 12_000) return
                     val key = "$sub/${deviceRow.key.sk}/$id"
                     if (key in job.sent) continue

@@ -172,6 +172,7 @@ private fun ReSpoolScreen(startGroups: Boolean) {
     val model: ReSpoolViewModel = viewModel(factory = factory)
     val watches by model.watches.collectAsStateWithLifecycle()
     val groups by model.groups.collectAsStateWithLifecycle()
+    val activeMembers = remember(groups) { groups.filter { it.enabled }.flatMap { it.members }.toSet() }
     var showGroups by rememberSaveable { mutableStateOf(startGroups) }
     var editor by remember { mutableStateOf<String?>(null) }
     val signedIn by model.cloud.signedIn.collectAsStateWithLifecycle()
@@ -225,6 +226,8 @@ private fun ReSpoolScreen(startGroups: Boolean) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val listState = rememberLazyListState()
     val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
+    // Keep the right edge of the interactive chart clear for taps and swipes.
+    val chartOpen = !showGroups && expandedId != null
     val scheme = MaterialTheme.colorScheme
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -248,6 +251,11 @@ private fun ReSpoolScreen(startGroups: Boolean) {
                         }
                     },
                     actions = {
+                        if (chartOpen && !locked && !busy) {
+                            IconButton(onClick = { adding = true }) {
+                                Icon(painterResource(R.drawable.ic_add), contentDescription = "Filament hinzufügen")
+                            }
+                        }
                         if (checking) {
                             CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.5.dp)
                         } else {
@@ -265,7 +273,7 @@ private fun ReSpoolScreen(startGroups: Boolean) {
             }
         },
         floatingActionButton = {
-            if (!locked && !busy) ExtendedFloatingActionButton(
+            if (!locked && !busy && !chartOpen) ExtendedFloatingActionButton(
                 onClick = { adding = true }, expanded = fabExpanded,
                 modifier = Modifier.semantics { contentDescription = "Filament hinzufügen" },
                 icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
@@ -315,7 +323,7 @@ private fun ReSpoolScreen(startGroups: Boolean) {
                 watches.groupBy { it.product }.forEach { (product, group) ->
                     item(key = "header-$product") { SectionHeader(product, group) }
                     items(group, key = { it.id }) { watch ->
-                        WatchCard(watch, intervalMinutes, expanded = expandedId == watch.id,
+                        WatchCard(watch, intervalMinutes, inActiveGroup = watch.id in activeMembers, expanded = expandedId == watch.id,
                             onCardClick = { expandedId = if (expandedId == watch.id) null else watch.id },
                             onExpanded = { if (signedIn) model.showHistory(watch.id, it) },
                             onToggle = { model.toggle(watch, it) },
@@ -535,7 +543,7 @@ private fun SectionHeader(product: String, group: List<Watch>) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WatchCard(
-    watch: Watch, intervalMinutes: Int, expanded: Boolean, onCardClick: () -> Unit,
+    watch: Watch, intervalMinutes: Int, inActiveGroup: Boolean, expanded: Boolean, onCardClick: () -> Unit,
     onExpanded: (Boolean) -> Unit,
     onToggle: (Boolean) -> Unit, onRemove: () -> Unit, onShop: () -> Unit,
 ) {
@@ -564,7 +572,7 @@ private fun WatchCard(
             }
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                StatusPill(state)
+                StatusPill(state, text = if (inActiveGroup && !watch.enabled && watch.adminEnabled) "Nur Gruppe" else state.label)
                 val stale = watch.through != null && (watch.lastSuccess == null ||
                     System.currentTimeMillis() - watch.lastSuccess > 2 * INTERVAL_MS)
                 when {
@@ -611,6 +619,7 @@ private fun WatchCard(
                     Column(Modifier.weight(1f)) {
                         Text("Einzeltracking", style = MaterialTheme.typography.labelLarge)
                         Text(if (watch.enabled) "Aktiv · ${intervalSummary(intervalMinutes).replaceFirstChar { it.lowercase() }}"
+                            else if (inActiveGroup) "Einzelalarm aus · Gruppenprüfung aktiv"
                             else "Pausiert · Verlauf bleibt erhalten",
                             style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                     }

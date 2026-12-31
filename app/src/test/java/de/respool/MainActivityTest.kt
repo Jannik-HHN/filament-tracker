@@ -74,6 +74,19 @@ class MainActivityTest {
         assertTrue(store.watches.value.none { it.enabled })
         assertEquals(setOf("123", "456"), store.groups.value.single().members)
         compose.onNodeWithContentDescription("Gruppenalarm für Einkauf").assertIsOn()
+
+        compose.runOnIdle {
+            val c = ShopVariant("789", "pla-palette", "PLA Palette", "Grün", true, 1)
+            store.select(listOf(c), setOf(c.id))
+        }
+        compose.onNodeWithText("Bearbeiten").performScrollTo().performClick()
+        compose.onNodeWithText("Einzelalarme für diese Auswahl ausschalten").assertIsOn()
+        compose.onNodeWithText("PLA Palette · Grün").performScrollTo().performClick()
+        compose.onNodeWithText("Speichern").performClick()
+        compose.waitUntil(5_000) { store.groups.value.single().members.size == 3 }
+        assertTrue(store.watches.value.none { it.enabled })
+        compose.onNodeWithText("Einzeltracking").performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Nur Gruppe"))
     }
 
     @Test fun `wifi-only toggle persists and remains enabled after activity recreation`() {
@@ -186,7 +199,8 @@ class MainActivityTest {
             useUnmergedTree = true).assertIsDisplayed()
         chart.performTouchInput { click(centerLeft.copy(x = 1f)) }
         compose.onNodeWithText("Ausverkauft · ", substring = true, useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithText("Jetzt").performClick()
+        // The account card in a cloud build can push this control below the viewport.
+        compose.onNodeWithText("Jetzt").performScrollTo().assertIsDisplayed().performClick()
         recent.assertIsDisplayed()
 
         compose.onNodeWithText("24 Std").performClick()

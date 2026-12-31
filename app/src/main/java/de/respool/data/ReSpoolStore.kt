@@ -378,6 +378,23 @@ class ReSpoolStore(context: Context, version: Int = SCHEMA_VERSION) :
             AND NOT EXISTS (SELECT 1 FROM samples WHERE watch_id=? AND time>=? AND available=0)""",
             arrayOf(id, slug, id, at.toString())).use { it.moveToFirst() }
 
+    // FCM may start the process before the UI loads the watches into memory.
+    @Synchronized
+    fun notificationGroup(id: String, generation: String, slot: Long): TrackingGroup? {
+        val group = readableDatabase.rawQuery("SELECT body FROM tracking_groups WHERE id=?", arrayOf(id)).use {
+            if (!it.moveToFirst()) return null
+            json.fromJson(it.getString(0), TrackingGroup::class.java)
+        }
+        if (!group.enabled || group.generation != generation || group.members.size !in 2..300) return null
+        val args = group.members.toList() + slot.toString()
+        val ids = group.members.joinToString { "?" }
+        val valid = readableDatabase.rawQuery("""SELECT COUNT(*) FROM watches w
+            WHERE w.id IN ($ids) AND w.admin_enabled=1 AND NOT EXISTS (
+                SELECT 1 FROM samples s WHERE s.watch_id=w.id AND s.slot>=? AND s.available=0
+            )""", args.toTypedArray()).use { it.moveToFirst() && it.getInt(0) == group.members.size }
+        return group.takeIf { valid }
+    }
+
     @Synchronized
     fun clearAccount() {
         transaction {

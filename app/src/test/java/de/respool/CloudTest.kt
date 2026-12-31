@@ -121,6 +121,27 @@ class CloudTest {
         assertTrue(app.store.readGroups().isEmpty())
     }
 
+    @Test fun coldStartRejectsSupersededGroupAlerts() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.deleteDatabase("respool.db")
+        val group = TrackingGroup("test-group", "Set", setOf("1", "2"), generation = "current")
+        val watches = group.members.associateWith { Subscription("pla", it, "PLA", it, false, 0) }
+        val selection = Selection(1, watches, groups = mapOf(group.id to group))
+        val t = 20_000 * DAY_MS
+        ReSpoolStore(app).use { store ->
+            store.mirror(selection, emptySet())
+            store.applyPage(listOf("1"), SyncPage(t, 1, t, null, t, true,
+                listOf(Observation(t, t, mapOf("1" to 0), null))))
+        }
+        ReSpoolStore(app).use { store ->
+            assertTrue(store.watches.value.isEmpty())
+            assertNull(store.notificationGroup(group.id, group.generation, t))
+            assertEquals(group, store.notificationGroup(group.id, group.generation, t + INTERVAL_MS))
+            store.mirror(selection, setOf("pla"))
+            assertNull(store.notificationGroup(group.id, group.generation, t + INTERVAL_MS))
+        }
+    }
+
     @Test fun versionTwoUpgradeKeepsPausesColorsAndHistory() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         app.deleteDatabase("respool.db")

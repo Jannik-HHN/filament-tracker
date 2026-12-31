@@ -7,15 +7,17 @@ Android 8.0 oder neuer. Das Projekt unterstützt lokalen Betrieb und Server-Trac
 
 ## Tracking-Gruppen
 
-1. Füge über „Filament“ die gewünschten Varianten hinzu, zum Beispiel zwei Farben aus PLA Matte und eine aus PLA Palette.
+[Anleitung zum Update von Server und Android-App mit AWS-Kostencheck](docs/gruppen-update.md)
+
+1. Füge über „Filament“ die gewünschten Varianten hinzu, zum Beispiel zwei Farben aus PLA Matte und eine aus PLA Palette. Speichere die Auswahl für jede Produktreihe separat.
 2. Öffne „Gruppen“ und tippe auf „Gruppe erstellen“. Gib der Gruppe einen Namen und markiere mindestens zwei Varianten.
-3. Lass „Einzelalarme für diese Auswahl ausschalten“ aktiviert, wenn du nur eine Gruppenmeldung möchtest. Die Varianten bleiben für alle aktiven Gruppen in der Prüfung. Einzelalarme kannst du unter „Einzeltracking“ wieder einschalten.
+3. Lass „Einzelalarme für diese Auswahl ausschalten“ aktiviert, wenn du nur eine Gruppenmeldung möchtest. Die Varianten bleiben für alle aktiven Gruppen in der Prüfung. Unter „Einzeltracking“ erkennst du sie an „Nur Gruppe“. Dort kannst du Einzelalarme wieder einschalten. Beim Bearbeiten einer Gruppe ohne aktive Einzelalarme ist die Option auch für neu hinzugefügte Varianten vorausgewählt.
 
 Nach einem festgestellten Ausverkauf erhältst du eine Meldung, sobald alle Mitglieder im selben Prüfdurchlauf verfügbar sind. Die erste Prüfung nach dem Anlegen, Bearbeiten oder Fortsetzen legt den Ausgangszustand fest. Fehlende Messwerte lösen keine Meldung aus. Erst ein erneuter Ausverkauf aktiviert die nächste Meldung.
 
 Tippe auf die Gruppenmeldung, um die Gruppenansicht zu öffnen. Dort führt jede Variante direkt zum Shop. Du kannst Gruppen bearbeiten, pausieren oder löschen. Das Löschen einer Gruppe ändert die Einzelalarme nicht. Entferne eine Variante vor dem Löschen aus allen Gruppen.
 
-Die Gruppen funktionieren lokal und im Serverbetrieb. Für bestehende Installationen zuerst die Lambda-Funktionen für API, Polling und Versand gemeinsam aktualisieren, anschließend die App. Die App übernimmt lokale Gruppen beim ersten Wechsel zum Server.
+Die Gruppen funktionieren lokal und im Serverbetrieb. Für bestehende Installationen zuerst die Lambda-Funktionen für API, Polling und Versand gemeinsam aktualisieren, anschließend die App. Die App übernimmt lokale Gruppen beim ersten Wechsel zum Server. Öffne ReSpool nach Änderungen auf jedem weiteren Gerät einmal für den Abgleich. Nur Geräte mit der aktuellen Gruppenversion zeigen den Alarm an.
 
 ## Server-Tracking
 

@@ -128,7 +128,8 @@ class ReSpoolViewModel(application: Application) : AndroidViewModel(application)
         if (enabled) refresh() else StockNotifications(app).cancel(watch.id)
     }
 
-    fun editGroup(edit: GroupEdit, muteSingles: Boolean = false, done: () -> Unit = {}) = databaseAction {
+    fun editGroup(edit: GroupEdit, muteSingles: Boolean = false, done: () -> Unit = {},
+                  failed: () -> Unit = {}) = databaseAction(failed) {
         val members = if (muteSingles) edit.group?.members.orEmpty() else emptySet()
         val pauses = watches.value.filter { it.enabled && it.id in members }.map { Change(it.slug, it.id, false) }
         if (cloud.serverMode) cloud.update(pauses, edit)
@@ -137,7 +138,8 @@ class ReSpoolViewModel(application: Application) : AndroidViewModel(application)
         notifications.cancel(edit.id)
         pauses.forEach { notifications.cancel(it.id) }
         app.schedulePeriodic()
-        if (edit.group?.enabled == true) refresh()
+        // The server already returned the updated selection. Its next poll runs on schedule.
+        if (!cloud.serverMode && edit.group?.enabled == true) refresh()
         withContext(Dispatchers.Main) { done() }
     }
 

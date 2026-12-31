@@ -139,14 +139,15 @@ class Poller(
             }
         }
         for ((sub, selection) in accounts) {
-            if (selection.groups.isEmpty()) continue
+            val groups = selection.groups.values.filter { it.enabled }
+            if (groups.isEmpty()) continue
             val key = Key("RUN", "groups#$sub")
             val previous = db.get(key)
             val old = previous?.read<GroupStates>() ?: GroupStates()
             if (old.slot >= slot) continue
             val states = mutableMapOf<String, Boolean>()
             val alerts = mutableMapOf<String, String>()
-            for (group in selection.groups.values.filter { it.enabled }) {
+            for (group in groups) {
                 val before = old.values[group.generation]
                 val current = group.availability { id ->
                     val head = measured[selection.watches[id]?.slug]

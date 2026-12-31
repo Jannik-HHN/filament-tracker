@@ -208,12 +208,10 @@ class CloudTracking(private val app: ReSpoolApplication, policy: WifiNetworkPoli
         if (event in sent) return
         fun visible(message: String) = inAppAlerts.subscriptionCount.value > 0 && inAppAlerts.tryEmit(message)
         val delivered = if (slug == "group" && '-' in id) {
-            val group = app.store.readGroups().singleOrNull { it.id == id && it.enabled } ?: return
             val slot = event.substringAfterLast(':').toLongOrNull() ?: return
-            if (event != "${group.generation}:$id:$slot" || app.store.watches.value.any {
-                    it.id in group.members && (!it.adminEnabled ||
-                        (it.latest?.slot ?: 0) >= slot && it.latest?.available == false)
-                }) return
+            val generation = event.substringBefore(':')
+            if (event != "$generation:$id:$slot") return
+            val group = app.store.notificationGroup(id, generation, slot) ?: return
             visible("${group.name} · Alle ${group.members.size} Filamente verfügbar.") || notifications.postGroup(group, at)
         } else {
             if (!id.matches(Regex("[0-9]+")) || !slug.matches(Regex("[a-z0-9]+(-[a-z0-9]+)*")) ||

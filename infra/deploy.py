@@ -197,6 +197,7 @@ def main():
             idp.admin_disable_user(UserPoolId=out["UserPool"], Username=args.sub)
             table = session.resource("dynamodb").Table(TABLE)
             table.delete_item(Key=dict(pk="USERS", sk=args.sub))
+            table.delete_item(Key=dict(pk="RUN", sk="groups#" + args.sub))
             for device in table.query(KeyConditionExpression=Key("pk").eq("DEV#" + args.sub),
                                       ConsistentRead=True)["Items"]:
                 import gzip

@@ -86,6 +86,57 @@ class ReSpoolTest {
         }
     }
 
+    @Test fun overlappingGroupsReuseMeasurementsAndEditingInvalidatesQueuedAlerts() {
+        var fetches = 0
+        var available = false
+        val checker = Poller(db, {
+            fetches++
+            listOf("1", "2", "3").map { id ->
+                sku.copy(id = id, available = available, quantity = if (available) 3 else 0)
+            }
+        }, { time }, {})
+        fun run(stock: Boolean) {
+            time += INTERVAL_MS
+            available = stock
+            checker.run(time) { 90_000 }
+        }
+        run(false)
+        val a = TrackingGroup(UUID.randomUUID().toString(), "A", setOf("1", "2"))
+        val b = TrackingGroup(UUID.randomUUID().toString(), "B", setOf("2", "3"))
+        fun save(group: TrackingGroup, changes: List<Change> = emptyList()) =
+            api.update("buyer", Changes(api.selection("buyer").revision, UUID.randomUUID().toString(),
+                changes, GroupEdit(group.id, group)))
+        save(a, listOf("1","2","3").map { Change("pla", it, false) })
+        save(b)
+        api.bind("buyer", "phone", Registration("firebase-id-buyer", "installation-uuid-buyer", true))
+        run(false)
+        val baseline = db.get(Key("RUN", "groups#buyer"))!!
+        run(false)
+        assertEquals(baseline.version, db.get(baseline.key)!!.version)
+        run(true)
+        assertEquals(4, fetches)
+        assertEquals(1, db.list("OUT").count { it.read<Outbox>().account == "buyer" })
+        save(a.copy(enabled = false))
+        save(a)
+        val sent = mutableListOf<String>()
+        val dispatcher = Dispatcher(db, { sent += it.watch.id; Delivery.Ok }, { time })
+        dispatcher.run { 45_000 }
+        run(true)
+        dispatcher.run { 45_000 }
+        assertEquals(listOf(b.id), sent)
+    }
+
+    @Test fun legacySelectionWithoutGroupFieldKeepsItsWatches() {
+        val key = userKey("anna")
+        val sub = Subscription("pla", "123", "PLA", "Weiß", true, time)
+        db.commit(put(key, null, mapOf("revision" to 7, "watches" to mapOf("123" to sub), "operation" to "old")))
+        val selection = api.selection("anna")
+        assertEquals(sub, selection.watches["123"])
+        assertTrue(selection.groups.isEmpty())
+        assertFalse(api.update("anna", Changes(7, UUID.randomUUID().toString(),
+            listOf(Change("pla", "123", false)))).watches.getValue("123").enabled)
+    }
+
     @Test fun thresholdsAndRotation() {
         db.config = (1..9).map { Config("pla-$it", "PLA", true) }
         var count = 0
