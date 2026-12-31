@@ -24,6 +24,7 @@ data class Selection(
     val revision: Long = 0,
     val watches: Map<String, Subscription> = emptyMap(),
     val operation: String = "",
+    val groups: Map<String, TrackingGroup> = emptyMap(),
 )
 // Local labels preserve existing watches when a family has not been approved or measured yet.
 data class LegacyLabel(val product: String, val label: String)
@@ -31,7 +32,29 @@ data class Change(
     val slug: String = "", val id: String = "", val enabled: Boolean? = null,
     val legacy: LegacyLabel? = null,
 )
-data class Changes(val revision: Long = -1, val operation: String = "", val changes: List<Change> = emptyList())
+data class Changes(val revision: Long = -1, val operation: String = "", val changes: List<Change> = emptyList(),
+    val groupEdit: GroupEdit? = null)
+
+data class GroupEdit(val id: String = "", val group: TrackingGroup? = null)
+data class TrackingGroup(
+    val id: String = "",
+    val name: String = "",
+    val members: Set<String> = emptySet(),
+    val enabled: Boolean = true,
+    val generation: String = "",
+) {
+    // A definite sellout re-arms the alert even if another family failed.
+    // Unknown results alone never change the last confirmed state.
+    fun availability(lookup: (String) -> Boolean?): Boolean? {
+        var complete: Boolean? = true
+        for (member in members) when (lookup(member)) {
+            false -> return false
+            null -> complete = null
+            true -> Unit
+        }
+        return complete
+    }
+}
 data class Registration(val fid: String = "", val binding: String = "", val enabled: Boolean = false)
 
 // One family per history page. The caller pins 'through' to the first response's high water mark.

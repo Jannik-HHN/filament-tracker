@@ -132,7 +132,7 @@ class MainActivity : ComponentActivity() {
                 )
                 onDispose {}
             }
-            ReSpoolTheme(dark) { ReSpoolScreen() }
+            ReSpoolTheme(dark) { ReSpoolScreen(intent.action == "de.respool.GROUPS") }
         }
     }
 
@@ -166,11 +166,14 @@ private fun ReSpoolLogo() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReSpoolScreen() {
+private fun ReSpoolScreen(startGroups: Boolean) {
     val application = LocalContext.current.applicationContext as ReSpoolApplication
     val factory = remember(application) { ViewModelProvider.AndroidViewModelFactory(application) }
     val model: ReSpoolViewModel = viewModel(factory = factory)
     val watches by model.watches.collectAsStateWithLifecycle()
+    val groups by model.groups.collectAsStateWithLifecycle()
+    var showGroups by rememberSaveable { mutableStateOf(startGroups) }
+    var editor by remember { mutableStateOf<String?>(null) }
     val signedIn by model.cloud.signedIn.collectAsStateWithLifecycle()
     val localChecking by model.checking.collectAsStateWithLifecycle()
     val syncing by model.cloud.checking.collectAsStateWithLifecycle()
@@ -248,7 +251,7 @@ private fun ReSpoolScreen() {
                         if (checking) {
                             CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.5.dp)
                         } else {
-                            IconButton(enabled = !queued && !locked && (signedIn || watches.any { it.enabled }), onClick = {
+                            IconButton(enabled = !queued && !locked && (signedIn || watches.any { it.enabled } || groups.any { it.enabled }), onClick = {
                                 model.refresh()
                                 queued = !signedIn
                             }) { Icon(painterResource(R.drawable.ic_refresh), contentDescription = if (signedIn) "Aktualisieren" else "Jetzt prüfen") }
@@ -279,7 +282,17 @@ private fun ReSpoolScreen() {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Always present: LazyColumn anchors on the first visible key, so inserting it later would hide it.
-            item(key = "overview") { if (watches.isNotEmpty()) Overview(watches) }
+            item(key = "overview") {
+                if (!locked) Column {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        listOf("Einzeltracking", "Gruppen").forEachIndexed { index, title ->
+                            SegmentedButton(selected = showGroups == (index == 1), onClick = { showGroups = index == 1 },
+                                shape = SegmentedButtonDefaults.itemShape(index, 2), colors = segmentColors()) { Text(title) }
+                        }
+                    }
+                    if (!showGroups && watches.isNotEmpty()) Overview(watches)
+                }
+            }
             if (model.cloud.client != null) item(key = "account") { AccountCard(model, signedIn, busy) }
             item(key = "settings") {
                 SettingsCard(signedIn || locked, intervalMinutes, wifiOnly, savingInterval, savingNetwork, themeMode,
@@ -287,18 +300,33 @@ private fun ReSpoolScreen() {
                     onThemeMode = application.themeSettings::setMode)
             }
             item(key = "notifications") { NotificationNotice(onGranted = { model.refresh() }) }
-            if (!locked && watches.isEmpty()) item(key = "empty") { EmptyState(onAdd = { adding = true }) }
-            watches.groupBy { it.product }.forEach { (product, group) ->
-                item(key = "header-$product") { SectionHeader(product, group) }
-                items(group, key = { it.id }) { watch ->
-                    WatchCard(watch, intervalMinutes, expanded = expandedId == watch.id,
-                        onCardClick = { expandedId = if (expandedId == watch.id) null else watch.id },
-                        onExpanded = { if (signedIn) model.showHistory(watch.id, it) },
-                        onToggle = { model.toggle(watch, it) },
-                        onRemove = { deleting = watch }, onShop = { openLink(watch.shopUrl) })
+            if (showGroups && !locked) {
+                item {
+                    Column {
+                        if (groups.isEmpty()) Text("Füge zuerst deine Varianten über „Filament“ hinzu. Kombiniere dann mindestens zwei davon zu einer Gruppe, auch aus verschiedenen Produktreihen.")
+                        TextButton(onClick = { editor = "" }, enabled = watches.size >= 2) { Text("Gruppe erstellen") }
+                    }
+                }
+                items(groups, key = { "group-${it.id}" }) { group ->
+                    GroupCard(group, watches, model, { editor = group.id }, openLink)
+                }
+            } else {
+                if (!locked && watches.isEmpty()) item(key = "empty") { EmptyState(onAdd = { adding = true }) }
+                watches.groupBy { it.product }.forEach { (product, group) ->
+                    item(key = "header-$product") { SectionHeader(product, group) }
+                    items(group, key = { it.id }) { watch ->
+                        WatchCard(watch, intervalMinutes, expanded = expandedId == watch.id,
+                            onCardClick = { expandedId = if (expandedId == watch.id) null else watch.id },
+                            onExpanded = { if (signedIn) model.showHistory(watch.id, it) },
+                            onToggle = { model.toggle(watch, it) },
+                            onRemove = { deleting = watch }, onShop = { openLink(watch.shopUrl) })
+                    }
                 }
             }
         }
+    }
+    if (!locked) editor?.let { id ->
+        GroupEditor(groups.find { it.id == id }, watches, model) { editor = null }
     }
     if (adding && !locked) Picker(model, watches, onDismiss = { adding = false })
     deleting?.let { watch ->
@@ -581,7 +609,7 @@ private fun WatchCard(
                     .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Tracking", style = MaterialTheme.typography.labelLarge)
+                        Text("Einzeltracking", style = MaterialTheme.typography.labelLarge)
                         Text(if (watch.enabled) "Aktiv · ${intervalSummary(intervalMinutes).replaceFirstChar { it.lowercase() }}"
                             else "Pausiert · Verlauf bleibt erhalten",
                             style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)

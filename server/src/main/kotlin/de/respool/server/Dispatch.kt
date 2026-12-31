@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit
 data class Outbox(
     val slug: String, val slot: Long, val at: Long, val ids: List<String>,
     val sent: Set<String> = emptySet(), val attempt: Int = 0, val next: Long = 0,
+    val account: String? = null, val generations: Map<String, String>? = null,
 )
 data class Alert(val target: Registration, val watch: Subscription, val event: String, val at: Long)
 sealed interface Delivery {
@@ -62,9 +63,10 @@ class Dispatcher(
         save(job.copy(next = now() + 55_000))
         var retry = false
         var retryAfter = 0L
-        for (user in db.list("USERS")) {
+        val recipients = job.account?.let { listOfNotNull(db.get(userKey(it))) } ?: db.list("USERS")
+        for (user in recipients) {
             val sub = user.key.sk
-            if (user.read<Selection>().watches.keys.none { it in job.ids }) continue
+            if (job.account == null && user.read<Selection>().watches.keys.none { it in job.ids }) continue
             for (deviceRow in db.list("DEV#$sub")) {
                 for (id in job.ids) {
                     if (remaining() < 12_000) return
@@ -72,16 +74,35 @@ class Dispatcher(
                     if (key in job.sent) continue
                     val device = db.get(deviceRow.key)?.read<Device>() ?: continue
                     if (!device.registration.enabled || device.since > job.at) continue
-                    val watch = db.get(user.key)?.read<Selection>()?.watches?.get(id) ?: continue
-                    if (!watch.enabled || watch.since > job.at || watch.slug != job.slug) continue
-                    if (db.configs().none { it.slug == job.slug && it.enabled }) continue
-                    val head = db.get(headKey(job.slug))?.read<Head>() ?: continue
-                    if (head.changes[id] != job.slot || now() >= expiry) continue
-                    if (id !in head.present) {
-                        retry = true
-                        continue
+                    val selection = db.get(user.key)?.read<Selection>() ?: continue
+                    val watch = if (job.account != null) {
+                        val group = selection.groups[id] ?: continue
+                        if (!group.enabled || group.generation != job.generations?.get(id)) continue
+                        val active = db.configs().filter { it.enabled }.map { it.slug }.toSet()
+                        val heads = mutableMapOf<String, Head>()
+                        if (group.availability { member ->
+                            val slug = selection.watches.getValue(member).slug
+                            val head = heads.getOrPut(slug) { db.get(headKey(slug))?.read<Head>() ?: Head() }
+                            slug in active && head.slot == job.slot && member in head.present &&
+                                head.confirmed[member]?.let { it != 0 } == true
+                        } != true) continue
+                        // Android resolves the private group name locally from the matching generation.
+                        Subscription(slug = "group", id = id, product = "", label = "", enabled = true, since = job.at)
+                    } else {
+                        val subWatch = selection.watches[id] ?: continue
+                        if (!subWatch.enabled || subWatch.since > job.at || subWatch.slug != job.slug) continue
+                        if (db.configs().none { it.slug == job.slug && it.enabled }) continue
+                        val head = db.get(headKey(job.slug))?.read<Head>() ?: continue
+                        if (head.changes[id] != job.slot) continue
+                        if (id !in head.present) {
+                            retry = true
+                            continue
+                        }
+                        subWatch
                     }
-                    val message = Alert(device.registration, watch, "${job.slug}:$id:${job.slot}", job.at)
+                    if (now() >= expiry) continue
+                    val prefix = job.generations?.get(id) ?: job.slug
+                    val message = Alert(device.registration, watch, "$prefix:$id:${job.slot}", job.at)
                     val status = try { send(message) } catch (_: IOException) { Delivery.Retry(0) }
                     when (status) {
                         Delivery.Ok -> result.delivered++

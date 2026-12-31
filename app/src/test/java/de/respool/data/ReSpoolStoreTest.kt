@@ -18,6 +18,37 @@ class ReSpoolStoreTest {
     private val variant = ShopVariant("123", "test-pla", "Test PLA", "Cyan / Spule", false, 0)
     private val now = System.currentTimeMillis()
 
+    @Test fun groupOnlyTrackingSurvivesRestartAndRetriesOnlyOnCompleteRounds() {
+        val other = variant.copy(id = "456", slug = "pla-palette")
+        store.select(listOf(other), setOf(other.id))
+        val group = TrackingGroup("test-group", "Test", setOf(variant.id, other.id))
+        store.editGroup(GroupEdit(group.id, group), true)
+        assertTrue(store.hasEnabledWatches())
+        assertTrue(store.watches.value.none { it.enabled })
+        var attempts = 0
+        fun run(first: Boolean, second: Boolean?) {
+            val samples = mapOf(variant.id to Sample(now, first, null), other.id to Sample(now, second, null))
+            store.recordAll(samples)
+            store.evaluateGroups(store.groups.value, samples, { ++attempts > 1 }, {})
+            store.deliverPending(variant.id) { fail("Unexpected individual alert"); true }
+        }
+        run(true, true)
+        run(false, true)
+        store.close()
+        store = ReSpoolStore(context)
+        store.reload()
+        run(true, null)
+        assertEquals(0, attempts)
+        run(true, true)
+        run(true, null)
+        assertEquals(1, attempts)
+        run(true, true)
+        run(true, true)
+        assertEquals(2, attempts)
+        store.editGroup(GroupEdit(group.id), false)
+        assertFalse(store.hasEnabledWatches())
+    }
+
     @Before fun setup() {
         context = ApplicationProvider.getApplicationContext()
         context.deleteDatabase("respool.db")

@@ -55,6 +55,13 @@ class CloudTracking(private val app: ReSpoolApplication, policy: WifiNetworkPoli
                 val changes = batch.map { Change(it.slug, it.id, it.enabled, LegacyLabel(it.product, it.label)) }
                 remote = api.modify(Changes(remote.revision, UUID.randomUUID().toString(), changes))
             }
+            for (group in app.store.groups.value) {
+                if (group.id !in remote.groups) {
+                    remote = api.modify(Changes(remote.revision, UUID.randomUUID().toString(),
+                        groupEdit = GroupEdit(group.id, group)))
+                    if (group.id !in remote.groups) throw IOException("Bitte zuerst den Server aktualisieren.")
+                }
+            }
         }
         val device = prefs.getString("installation", null) ?: UUID.randomUUID().toString()
         val session = prefs.getString("binding", null) ?: UUID.randomUUID().toString()
@@ -86,6 +93,7 @@ class CloudTracking(private val app: ReSpoolApplication, policy: WifiNetworkPoli
         api.request("DELETE", "/me/devices/$installation")
         if (FirebaseApp.getApps(app).isNotEmpty()) FirebaseMessaging.getInstance().isAutoInitEnabled = false
         app.store.watches.value.forEach { notifications.cancel(it.id) }
+        app.store.readGroups().forEach { notifications.cancel(it.id) }
         app.store.clearAccount()
         api.clear()
         check(prefs.edit().clear().putBoolean("server", true).commit())
@@ -118,6 +126,8 @@ class CloudTracking(private val app: ReSpoolApplication, policy: WifiNetworkPoli
         val disabled = selection.watches.values.map { it.slug }.toSet() - active
         app.store.watches.value.filter { selection.watches[it.id]?.enabled != true || it.slug in disabled }
             .forEach { notifications.cancel(it.id) }
+        app.store.readGroups().filter { it != selection.groups[it.id] || !it.enabled }
+            .forEach { notifications.cancel(it.id) }
         app.store.mirror(selection, disabled)
         revision = selection.revision
     }
@@ -127,16 +137,20 @@ class CloudTracking(private val app: ReSpoolApplication, policy: WifiNetworkPoli
         notifications.cancel(id)
     }
 
-    private suspend fun mutate(changes: List<Change>): Selection {
+    private suspend fun mutate(changes: List<Change>, edit: GroupEdit? = null): Selection {
         if (revision < 0) revision = api.selection().revision
-        val selection = api.modify(Changes(revision, UUID.randomUUID().toString(), changes))
+        val selection = api.modify(Changes(revision, UUID.randomUUID().toString(), changes, edit))
         apply(selection)
         setMuted(muted() - changes.map { it.id }.toSet())
         return selection
     }
 
-    suspend fun update(changes: List<Change>) = mutex.withLock {
-        if (changes.isNotEmpty()) mutate(changes)
+    suspend fun update(changes: List<Change>, edit: GroupEdit? = null) = mutex.withLock {
+        if (changes.isNotEmpty() || edit != null) {
+            val result = mutate(changes, edit)
+            if (edit?.group != null && edit.id !in result.groups)
+                throw IOException("Bitte zuerst den Server aktualisieren.")
+        }
     }
 
     suspend fun load(slug: String): List<ShopVariant> = mutex.withLock { api.load(slug).variants }
@@ -165,6 +179,10 @@ class CloudTracking(private val app: ReSpoolApplication, policy: WifiNetworkPoli
             }
             app.store.watches.value.filter { it.latest?.available == false || !it.adminEnabled }
                 .forEach { notifications.cancel(it.id) }
+            val byId = app.store.watches.value.associateBy { it.id }
+            app.store.groups.value.filter { group ->
+                group.members.any { byId[it]?.let { w -> !w.adminEnabled || w.latest?.available == false } != false }
+            }.forEach { notifications.cancel(it.id) }
             lastSync.value = System.currentTimeMillis()
             prefs.edit().putLong("sync", lastSync.value).apply()
             refreshDevice()
@@ -185,13 +203,25 @@ class CloudTracking(private val app: ReSpoolApplication, policy: WifiNetworkPoli
         val at = data["time"]?.toLongOrNull() ?: return
         val currentBinding = prefs.getString("binding", null) ?: return
         if (!signedIn.value || currentBinding != data["binding"] || now - at !in -30_000 until INTERVAL_MS ||
-            id in muted() || !id.matches(Regex("[0-9]+")) || !slug.matches(Regex("[a-z0-9]+(-[a-z0-9]+)*"))) return
+            id in muted()) return
         val sent = prefs.getStringSet("events", emptySet()).orEmpty()
-        if (event in sent || !app.store.mayNotify(id, slug, at)) return
-        val watch = Watch(id, slug, data["product"] ?: return, data["label"] ?: return, true, emptyList())
-        val visible = inAppAlerts.subscriptionCount.value > 0 &&
-            inAppAlerts.tryEmit("${watch.product} · ${watch.label} ist wieder verfügbar.")
-        if (visible || notifications.post(watch, at)) {
+        if (event in sent) return
+        fun visible(message: String) = inAppAlerts.subscriptionCount.value > 0 && inAppAlerts.tryEmit(message)
+        val delivered = if (slug == "group" && '-' in id) {
+            val group = app.store.readGroups().singleOrNull { it.id == id && it.enabled } ?: return
+            val slot = event.substringAfterLast(':').toLongOrNull() ?: return
+            if (event != "${group.generation}:$id:$slot" || app.store.watches.value.any {
+                    it.id in group.members && (!it.adminEnabled ||
+                        (it.latest?.slot ?: 0) >= slot && it.latest?.available == false)
+                }) return
+            visible("${group.name} · Alle ${group.members.size} Filamente verfügbar.") || notifications.postGroup(group, at)
+        } else {
+            if (!id.matches(Regex("[0-9]+")) || !slug.matches(Regex("[a-z0-9]+(-[a-z0-9]+)*")) ||
+                !app.store.mayNotify(id, slug, at)) return
+            val watch = Watch(id, slug, data["product"] ?: return, data["label"] ?: return, true, emptyList())
+            visible("${watch.product} · ${watch.label} ist wieder verfügbar.") || notifications.post(watch, at)
+        }
+        if (delivered) {
             val recent = sent.filter { (it.substringAfterLast(':').toLongOrNull() ?: 0) > now - DAY_MS }
             prefs.edit().putStringSet("events", recent.toSet() + event).apply()
         }

@@ -13,6 +13,10 @@ class ReSpoolStore(context: Context, version: Int = SCHEMA_VERSION) :
     private val mutableWatches = MutableStateFlow<List<Watch>>(emptyList())
     val watches = mutableWatches.asStateFlow()
 
+    private val json = com.google.gson.Gson()
+    private val mutableGroups = MutableStateFlow<List<TrackingGroup>>(emptyList())
+    val groups = mutableGroups.asStateFlow()
+
     override fun onConfigure(db: SQLiteDatabase) = db.setForeignKeyConstraintsEnabled(true)
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -32,6 +36,7 @@ class ReSpoolStore(context: Context, version: Int = SCHEMA_VERSION) :
         """.trimIndent())
         db.execSQL("CREATE INDEX samples_watch_time ON samples(watch_id, time)")
         addServerColumns(db)
+        addGroups(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -53,17 +58,63 @@ class ReSpoolStore(context: Context, version: Int = SCHEMA_VERSION) :
         Log.w("ReSpool", "$reason Lokale Auswahl und Verlauf werden zurückgesetzt.")
         db.execSQL("DROP TABLE IF EXISTS samples")
         db.execSQL("DROP TABLE IF EXISTS watches")
+        db.execSQL("DROP TABLE IF EXISTS tracking_groups")
         onCreate(db)
     }
 
     @Synchronized
     fun reload() {
         mutableWatches.value = readWatches()
+        mutableGroups.value = readGroups()
+    }
+
+    @Synchronized
+    fun readGroups() = readableDatabase.rawQuery("SELECT body FROM tracking_groups", null).use { rows ->
+        buildList { while (rows.moveToNext()) add(json.fromJson(rows.getString(0), TrackingGroup::class.java)) }
+    }
+
+    private fun insertGroup(group: TrackingGroup) {
+        writableDatabase.execSQL("INSERT INTO tracking_groups(id,body) VALUES(?,?)",
+            arrayOf(group.id, json.toJson(group)))
+    }
+
+    @Synchronized
+    fun editGroup(edit: GroupEdit, muteSingles: Boolean) {
+        transaction {
+            writableDatabase.delete("tracking_groups", "id=?", arrayOf(edit.id))
+            edit.group?.let { group ->
+                require(group.members.size >= 2 && group.members.all { id -> watches.value.any { it.id == id } })
+                insertGroup(group)
+                if (muteSingles) group.members.forEach { setEnabledInternal(it, false) }
+            }
+        }
+        reload()
+    }
+
+    @Synchronized
+    fun evaluateGroups(started: List<TrackingGroup>, samples: Map<String, Sample>,
+        post: (TrackingGroup) -> Boolean, cancel: (String) -> Unit) {
+        for (group in started) {
+            if (!group.enabled || group !in groups.value) continue
+            val available = group.availability { samples[it]?.available } ?: continue
+            val id = arrayOf(group.id)
+            val notify = readableDatabase.rawQuery(
+                "SELECT previous, pending FROM tracking_groups WHERE id=?", id
+            ).use { it.moveToFirst() && ((!it.isNull(0) && it.getInt(0) == 0) || it.getInt(1) == 1) }
+            val pending = available && notify
+            writableDatabase.update("tracking_groups", ContentValues().apply {
+                put("previous", available)
+                put("pending", pending)
+            }, "id=?", id)
+            if (!available) cancel(group.id)
+            if (pending && post(group)) writableDatabase.execSQL("UPDATE tracking_groups SET pending=0 WHERE id=?", id)
+        }
     }
 
     @Synchronized
     fun hasEnabledWatches(): Boolean =
-        readableDatabase.rawQuery("SELECT 1 FROM watches WHERE enabled=1 LIMIT 1", null).use { it.moveToFirst() }
+        readableDatabase.rawQuery("SELECT 1 FROM watches WHERE enabled=1 LIMIT 1", null).use { it.moveToFirst() } ||
+            readGroups().any { it.enabled }
 
     private val expanded = mutableSetOf<String>()
 
@@ -195,6 +246,7 @@ class ReSpoolStore(context: Context, version: Int = SCHEMA_VERSION) :
 
     @Synchronized
     fun remove(id: String) {
+        require(readGroups().none { id in it.members })
         writableDatabase.delete("watches", "id=?", arrayOf(id))
         soldOutStarts.remove(id)
         reload()
@@ -215,9 +267,12 @@ class ReSpoolStore(context: Context, version: Int = SCHEMA_VERSION) :
 
     private fun recordInternal(id: String, sample: Sample) {
         val state = writableDatabase.rawQuery(
-            "SELECT previous, pending FROM watches WHERE id=? AND enabled=1", arrayOf(id)
+            "SELECT previous, pending, enabled FROM watches WHERE id=?", arrayOf(id)
         ).use { cursor ->
-            if (!cursor.moveToFirst()) null else Pair(
+            if (!cursor.moveToFirst()) null
+            else if (cursor.getInt(2) == 0) {
+                if (groups.value.none { it.enabled && id in it.members }) null else Pair(null, false)
+            } else Pair(
                 if (cursor.isNull(0)) null else cursor.getInt(0) == 1, cursor.getInt(1) == 1
             )
         } ?: return
@@ -253,6 +308,8 @@ class ReSpoolStore(context: Context, version: Int = SCHEMA_VERSION) :
     fun mirror(selection: Selection, disabled: Set<String>) {
         transaction {
             val db = writableDatabase
+            db.delete("tracking_groups", null, null)
+            selection.groups.values.forEach(::insertGroup)
             val existing = db.rawQuery("SELECT id FROM watches", null).use { rows ->
                 buildSet { while (rows.moveToNext()) add(rows.getString(0)) }
             }
@@ -323,7 +380,10 @@ class ReSpoolStore(context: Context, version: Int = SCHEMA_VERSION) :
 
     @Synchronized
     fun clearAccount() {
-        writableDatabase.delete("watches", null, null)
+        transaction {
+            writableDatabase.delete("tracking_groups", null, null)
+            writableDatabase.delete("watches", null, null)
+        }
         expanded.clear()
         soldOutStarts.clear()
         reload()
@@ -340,7 +400,11 @@ class ReSpoolStore(context: Context, version: Int = SCHEMA_VERSION) :
     }
 
     companion object {
-        const val SCHEMA_VERSION = 3
+        const val SCHEMA_VERSION = 4
+        private fun addGroups(db: SQLiteDatabase) {
+            db.execSQL("""CREATE TABLE tracking_groups (id TEXT PRIMARY KEY, body TEXT NOT NULL,
+                previous INTEGER, pending INTEGER NOT NULL DEFAULT 0)""")
+        }
         private fun addServerColumns(db: SQLiteDatabase) {
             // Earlier versions also queued initial availability. Its origin cannot be reconstructed.
             db.execSQL("UPDATE watches SET pending=0 WHERE pending=1")
@@ -354,6 +418,7 @@ class ReSpoolStore(context: Context, version: Int = SCHEMA_VERSION) :
 
         // Key = version to migrate from. Add an entry here whenever SCHEMA_VERSION is raised.
         private val MIGRATIONS: Map<Int, (SQLiteDatabase) -> Unit> = mapOf(
+            3 to ::addGroups,
             2 to ::addServerColumns,
             1 to { db -> db.execSQL("ALTER TABLE watches ADD COLUMN swatch TEXT") },
         )

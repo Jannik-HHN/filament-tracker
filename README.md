@@ -5,6 +5,18 @@ Android 8.0 oder neuer. Das Projekt unterstützt lokalen Betrieb und Server-Trac
 
 **Wechsel zu ReSpool** · Die neue Android-App-ID `de.respool` führt zu einer separaten Installation. Auswahl und lokale Historie bleiben in der vorherigen App. Wähle die Varianten in ReSpool neu aus. Für Push kannst du das bisherige Firebase-Projekt verwenden und darin [ReSpool als neue Android-App registrieren](docs/server-manuell.md#81-android-und-versandkonto).
 
+## Tracking-Gruppen
+
+1. Füge über „Filament“ die gewünschten Varianten hinzu, zum Beispiel zwei Farben aus PLA Matte und eine aus PLA Palette.
+2. Öffne „Gruppen“ und tippe auf „Gruppe erstellen“. Gib der Gruppe einen Namen und markiere mindestens zwei Varianten.
+3. Lass „Einzelalarme für diese Auswahl ausschalten“ aktiviert, wenn du nur eine Gruppenmeldung möchtest. Die Varianten bleiben für alle aktiven Gruppen in der Prüfung. Einzelalarme kannst du unter „Einzeltracking“ wieder einschalten.
+
+Nach einem festgestellten Ausverkauf erhältst du eine Meldung, sobald alle Mitglieder im selben Prüfdurchlauf verfügbar sind. Die erste Prüfung nach dem Anlegen, Bearbeiten oder Fortsetzen legt den Ausgangszustand fest. Fehlende Messwerte lösen keine Meldung aus. Erst ein erneuter Ausverkauf aktiviert die nächste Meldung.
+
+Tippe auf die Gruppenmeldung, um die Gruppenansicht zu öffnen. Dort führt jede Variante direkt zum Shop. Du kannst Gruppen bearbeiten, pausieren oder löschen. Das Löschen einer Gruppe ändert die Einzelalarme nicht. Entferne eine Variante vor dem Löschen aus allen Gruppen.
+
+Die Gruppen funktionieren lokal und im Serverbetrieb. Für bestehende Installationen zuerst die Lambda-Funktionen für API, Polling und Versand gemeinsam aktualisieren, anschließend die App. Die App übernimmt lokale Gruppen beim ersten Wechsel zum Server.
+
 ## Server-Tracking
 
 [Schritt für Schritt in der AWS-Konsole einrichten](docs/server-manuell.md) · [Einrichtung per Skript](docs/server-betrieb.md) · [Architektur](docs/diagrams/architektur.svg) · [Ablauf einer Meldung](docs/diagrams/ablauf.svg) · [Planungsstand](docs/server-tracking-konzept-v2.md)
@@ -250,6 +262,6 @@ herstellerspezifischen Android-Prüfungen nicht.
 
 ## Datenschutz
 
-Im lokalen Modus bleiben Auswahl und Historie im privaten App-Speicher. Im Serverbetrieb speichert Cognito die Anmeldedaten einschließlich der E-Mail-Adresse. DynamoDB speichert Abos, Gerätebindungen, Push-Ziele und gemeinsame Shop-Messungen. Die AWS-Region ist Frankfurt. Google verarbeitet die Firebase-Installation und für die Meldung notwendige Produktdaten. Messblöcke sind 35 Tage ab Tagesende zur Löschung vorgesehen, der Löschzeitpunkt über TTL kann später liegen. Beim Anzeigen von Farbbildern und Öffnen des Shops sieht der Anbieter weiterhin die Verbindung des Geräts. Android-Backup ist deaktiviert.
+Im lokalen Modus bleiben Auswahl und Historie im privaten App-Speicher. Im Serverbetrieb speichert Cognito die Anmeldedaten einschließlich der E-Mail-Adresse. DynamoDB speichert Abos, Gruppennamen, Gruppenzuordnungen, Gerätebindungen, Push-Ziele und gemeinsame Shop-Messungen. Die AWS-Region ist Frankfurt. Google verarbeitet die Firebase-Installation und für die Meldung notwendige Produktdaten. Messblöcke sind 35 Tage ab Tagesende zur Löschung vorgesehen, der Löschzeitpunkt über TTL kann später liegen. Beim Anzeigen von Farbbildern und Öffnen des Shops sieht der Anbieter weiterhin die Verbindung des Geräts. Android-Backup ist deaktiviert.
 Keine Analyse- oder Werbedienste. Bei Abfragen sieht der EU-Shop die normale
 Netzwerkverbindung inklusive IP-Adresse. Kein offizielles Produkt von Bambu Lab.

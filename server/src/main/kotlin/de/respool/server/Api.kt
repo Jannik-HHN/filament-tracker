@@ -62,7 +62,8 @@ class Api(private val db: Database, private val now: () -> Long = System::curren
     fun selection(sub: String) = db.get(userKey(sub))?.read<Selection>() ?: Selection()
 
     fun update(sub: String, request: Changes): Selection {
-        checkInput(identifier.matches(request.operation) && request.changes.size in 1..300)
+        checkInput(identifier.matches(request.operation) && request.changes.size <= 300 &&
+            (request.changes.isNotEmpty() || request.groupEdit != null))
         val row = db.get(userKey(sub))
         val current = row?.read<Selection>() ?: Selection()
         if (request.operation == current.operation) return current
@@ -103,8 +104,22 @@ class Api(private val db: Database, private val now: () -> Long = System::curren
             }
         }
         checkInput(watches.size <= 300)
-        val next = Selection(current.revision + 1, watches, request.operation)
-        db.commit(put(userKey(sub), row, next))
+        val groups = current.groups.toMutableMap()
+        request.groupEdit?.let { edit ->
+            checkInput(identifier.matches(edit.id) && '-' in edit.id)
+            val group = edit.group
+            if (group == null) groups.remove(edit.id)
+            else {
+                checkInput(group.id == edit.id && group.name.isNotBlank() && group.name.length <= 80 &&
+                    group.members.size in 2..300)
+                groups[edit.id] = group.copy(name = group.name.trim(), generation = java.util.UUID.randomUUID().toString())
+            }
+        }
+        checkInput(groups.values.all { watches.keys.containsAll(it.members) })
+        val next = Selection(current.revision + 1, watches, request.operation, groups)
+        val write = put(userKey(sub), row, next)
+        checkInput(write.data!!.size < 390_000)
+        db.commit(write)
         return next
     }
 

@@ -39,6 +39,53 @@ class ReSpoolTest {
         api.bind(sub, "phone", Registration("firebase-id-$sub", "installation-uuid-$sub", true))
     }
 
+    @Test fun groupRestockRequiresOneCompleteRoundAndOnlyGoesToItsOwner() {
+        val other = sku.copy(id = "456", slug = "pla-palette")
+        db.config += Config(other.slug, "Palette", true)
+        var a = true
+        var b: Boolean? = true
+        val checker = Poller(db, { slug ->
+            val item = if (slug == sku.slug) sku else other
+            val available = if (slug == sku.slug) a else b ?: throw java.io.IOException()
+            listOf(item.copy(available = available, quantity = if (available) 2 else 0))
+        }, { time }, {})
+        val sent = mutableListOf<Alert>()
+        val dispatcher = Dispatcher(db, { sent += it; Delivery.Ok }, { time })
+        fun run() {
+            time += INTERVAL_MS
+            checker.run(time) { 90_000 }
+            dispatcher.run { 45_000 }
+        }
+        run()
+        val id = UUID.randomUUID().toString()
+        val group = TrackingGroup(id, "Einkauf", setOf(sku.id, other.id))
+        for (sub in listOf("anna", "otto")) {
+            subscribe(sub, false)
+            api.update(sub, Changes(1, UUID.randomUUID().toString(), listOf(Change(other.slug, other.id, false)),
+                GroupEdit(id, group.copy(enabled = sub == "anna"))))
+        }
+        run()
+        a = false
+        run()
+        a = true
+        b = null
+        run()
+        assertTrue(sent.isEmpty())
+        b = true
+        run()
+        run()
+        assertEquals(id, sent.single().watch.id)
+        assertEquals("firebase-id-anna", sent.single().target.fid)
+        b = false
+        run()
+        b = true
+        run()
+        assertEquals(2, sent.size)
+        assertThrows(Rejected::class.java) {
+            api.update("anna", Changes(2, UUID.randomUUID().toString(), listOf(Change(other.slug, other.id, null))))
+        }
+    }
+
     @Test fun thresholdsAndRotation() {
         db.config = (1..9).map { Config("pla-$it", "PLA", true) }
         var count = 0

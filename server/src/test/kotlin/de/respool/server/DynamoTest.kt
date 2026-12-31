@@ -75,6 +75,18 @@ class DynamoTest {
                 assertTrue(db.list("OUT").isEmpty())
                 api.bind("person1", "phone", null)
                 assertTrue(db.list("DEV#person1").isEmpty())
+                val group = TrackingGroup(UUID.randomUUID().toString(), "Set", setOf("1", "2"))
+                api.update("buyer", Changes(0, UUID.randomUUID().toString(),
+                    group.members.map { Change("pla", it, false) }, GroupEdit(group.id, group)))
+                api.bind("buyer", "phone", Registration("test-fid-buyer", "test-binding-buyer", true))
+                for (inStock in listOf(false, true)) {
+                    time += INTERVAL_MS
+                    available = inStock
+                    poller.run(time) { 90_000 }
+                    sender.run { 45_000 }
+                }
+                assertEquals(group.id, received["test-fid-buyer"])
+                assertTrue(db.list("OUT").isEmpty())
                 client.deleteTable { it.tableName(table) }
             }
     }

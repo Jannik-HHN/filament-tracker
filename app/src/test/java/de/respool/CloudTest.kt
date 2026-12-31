@@ -105,8 +105,20 @@ class CloudTest {
         tracking.mute("1")
         tracking.receive(message + ("event" to "new"), now)
         assertEquals(0, manager.size())
+        val group = TrackingGroup("test-group", "Einkauf", setOf("1", "2"), generation = "current")
+        val watches = group.members.associateWith { Subscription("pla", it, "PLA", it, false, 0) }
+        app.store.mirror(Selection(2, watches, groups = mapOf(group.id to group)), emptySet())
+        val push = message + mapOf("id" to group.id, "slug" to "group", "event" to "current:test-group:$now")
+        tracking.receive(push + ("event" to "old:test-group:$now"), now)
+        assertEquals(0, manager.size())
+        tracking.receive(push, now)
+        assertEquals("Einkauf", manager.getNotification(group.id, 1).extras.getString(android.app.Notification.EXTRA_TITLE))
+        StockNotifications(app).cancel(group.id)
+        tracking.receive(push, now)
+        assertEquals(0, manager.size())
         prefs.edit().clear().commit()
         app.store.clearAccount()
+        assertTrue(app.store.readGroups().isEmpty())
     }
 
     @Test fun versionTwoUpgradeKeepsPausesColorsAndHistory() {

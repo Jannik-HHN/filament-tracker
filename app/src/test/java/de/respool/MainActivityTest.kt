@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
@@ -54,6 +55,25 @@ class MainActivityTest {
         compose.onNodeWithContentDescription("Schließen").performClick()
         compose.onNodeWithText("Filament auswählen").assertDoesNotExist()
         compose.onNodeWithText("Keinen Restock verpassen").assertIsDisplayed()
+    }
+
+    @Test fun createGroupAcrossFamiliesWithSingleAlertsOff() {
+        val store = (compose.activity.application as ReSpoolApplication).store
+        compose.runOnIdle {
+            val a = ShopVariant("123", "pla-matte", "PLA Matte", "Blau", false, 0)
+            val b = ShopVariant("456", "pla-palette", "PLA Palette", "Rot", true, 1)
+            for (variant in listOf(a, b)) store.select(listOf(variant), setOf(variant.id))
+        }
+        compose.onNodeWithText("Gruppen").performClick()
+        compose.onNodeWithText("Gruppe erstellen").performScrollTo().performClick()
+        compose.onNodeWithText("Gruppenname").performTextReplacement("Einkauf")
+        compose.onNodeWithText("PLA Matte · Blau").performScrollTo().performClick()
+        compose.onNodeWithText("PLA Palette · Rot").performScrollTo().performClick()
+        compose.onNodeWithText("Speichern").performClick()
+        compose.waitUntil(5_000) { store.groups.value.size == 1 }
+        assertTrue(store.watches.value.none { it.enabled })
+        assertEquals(setOf("123", "456"), store.groups.value.single().members)
+        compose.onNodeWithContentDescription("Gruppenalarm für Einkauf").assertIsOn()
     }
 
     @Test fun `wifi-only toggle persists and remains enabled after activity recreation`() {

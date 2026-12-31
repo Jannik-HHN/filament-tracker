@@ -26,6 +26,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import de.respool.data.TrackingGroup
 import de.respool.data.Sample
 import de.respool.data.ShopClient
 import de.respool.data.ShopRequestCancelledException
@@ -123,23 +124,31 @@ class StockNotifications(private val context: Context) {
 
     fun post(watch: Watch) = post(watch, null)
 
-    fun post(watch: Watch, observedAt: Long?): Boolean {
+    fun post(watch: Watch, observedAt: Long?): Boolean =
+        display(watch.id, watch.product, watch.label, watch.shopUrl, observedAt)
+
+    fun postGroup(group: TrackingGroup, observedAt: Long? = null): Boolean =
+        display(group.id, group.name, "Alle ${group.members.size} Filamente verfügbar", null, observedAt)
+
+    private fun display(id: String, product: String, label: String, url: String?, observedAt: Long?): Boolean {
         if (!enabled()) {
             Log.w("ReSpool", "Benachrichtigungen sind deaktiviert; Meldung bleibt ausstehend.")
             return false
         }
         val intent = PendingIntent.getActivity(context, 0,
-            Intent(Intent.ACTION_VIEW, Uri.parse(watch.shopUrl)),
+            if (url != null) Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            else Intent(context, MainActivity::class.java).setAction("de.respool.GROUPS"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val body = if (observedAt == null) context.getString(R.string.notification_body, watch.label) else {
+        val body = if (url == null) label
+        else if (observedAt == null) context.getString(R.string.notification_body, label) else {
             val time = java.time.Instant.ofEpochMilli(observedAt).atZone(java.time.ZoneId.systemDefault())
                 .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-            "${watch.label} · um $time als verfügbar erkannt"
+            "$label · um $time als verfügbar erkannt"
         }
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (observedAt == null) context.getString(R.string.notification_title, watch.product)
-                else watch.product)
+            .setContentTitle(if (observedAt == null && url != null) context.getString(R.string.notification_title, product)
+                else product)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle()
                 .bigText(body))
@@ -151,7 +160,7 @@ class StockNotifications(private val context: Context) {
             .setOnlyAlertOnce(observedAt == null)
             .build()
         return try {
-            manager.notify(watch.id, 1, notification)
+            manager.notify(id, 1, notification)
             true
         } catch (e: SecurityException) {
             Log.w("ReSpool", "Benachrichtigungsrecht wurde entzogen.", e)
@@ -184,14 +193,17 @@ class TrackingEngine(
             mutableChecking.value = true
             try {
                 store.reload()
-                val groups = store.watches.value.filter { it.enabled }.groupBy { it.slug }
+                val started = store.groups.value.filter { it.enabled }
+                val members = started.flatMap { it.members }.toSet()
+                val measured = mutableMapOf<String, Sample>()
+                val groups = store.watches.value.filter { it.enabled || it.id in members }.groupBy { it.slug }
+                val now = System.currentTimeMillis()
                 for ((slug, watches) in groups) {
                     currentCoroutineContext().ensureActive()
                     var variants = emptyMap<String, ShopVariant>()
                     val samples = try {
                         variants = shop.load(slug).associateBy { it.id }
                         currentCoroutineContext().ensureActive()
-                        val now = System.currentTimeMillis()
                         watches.associate { watch ->
                             val variant = variants[watch.id]
                             watch.id to (variant?.let { Sample(now, it.available, it.quantity) }
@@ -203,12 +215,12 @@ class TrackingEngine(
                         throw e
                     } catch (e: IOException) {
                         Log.w("ReSpool", "Prüfung für $slug fehlgeschlagen.", e)
-                        val now = System.currentTimeMillis()
                         watches.associate {
                             it.id to Sample(now, null, null, e.localizedMessage ?: "Netzwerkfehler beim Abrufen.")
                         }
                     }
                     // One transaction and one reload per product family instead of per variant.
+                    measured.putAll(samples)
                     store.recordAll(samples)
                     samples.forEach { (id, sample) ->
                         when (sample.available) {
@@ -219,6 +231,7 @@ class TrackingEngine(
                     }
                     fillMissingSwatches(watches, variants)
                 }
+                store.evaluateGroups(started, measured, { notifications.postGroup(it) }, notifications::cancel)
                 groups.isNotEmpty()
             } finally {
                 mutableChecking.value = false

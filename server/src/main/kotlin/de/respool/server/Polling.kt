@@ -81,8 +81,12 @@ class Poller(
         }
         val stop = db.get(stopKey)
         if ((stop?.read<Long>() ?: 0L) > now()) return Outcome(skipped = enabled.size, reason = "backoff")
-        val active = db.list("USERS").flatMap { it.read<Selection>().watches.values }
-            .filter { it.enabled }.map { it.slug }.toSet()
+        val accounts = db.list("USERS").associate { it.key.sk to it.read<Selection>() }
+        val active = accounts.values.flatMap { selection ->
+            val members = selection.groups.values.filter { it.enabled }.flatMap { it.members }.toSet()
+            selection.watches.values.filter { it.enabled || it.id in members }.map { it.slug }
+        }.toSet()
+        val measured = mutableMapOf<String, Head>()
         val queue = enabled.sortedWith(compareBy<String> { it !in active }
             .thenBy { heads[it] ?: 0L })
         val result = Outcome(skipped = queue.size)
@@ -125,6 +129,7 @@ class Poller(
             if (malformed >= 3) stopFor = INTERVAL_MS
             if (stopFor > 0) db.commit(put(stopKey, stop, now() + stopFor))
             val head = record(slug, slot, now(), variants, error)
+            measured[slug] = head
             result.skipped--
             if (error == null) result.done++ else result.failed++
             if (head.errors >= 3) result.repeatedErrors++
@@ -133,9 +138,36 @@ class Poller(
                 break
             }
         }
+        for ((sub, selection) in accounts) {
+            if (selection.groups.isEmpty()) continue
+            val key = Key("RUN", "groups#$sub")
+            val previous = db.get(key)
+            val old = previous?.read<GroupStates>() ?: GroupStates()
+            if (old.slot >= slot) continue
+            val states = mutableMapOf<String, Boolean>()
+            val alerts = mutableMapOf<String, String>()
+            for (group in selection.groups.values.filter { it.enabled }) {
+                val before = old.values[group.generation]
+                val current = group.availability { id ->
+                    val head = measured[selection.watches[id]?.slug]
+                    if (head?.slot == slot && id in head.present) head.confirmed[id]?.let { it != 0 } else null
+                }
+                (current ?: before)?.let { states[group.generation] = it }
+                if (before == false && current == true) alerts[group.id] = group.generation
+            }
+            if (states == old.values && alerts.isEmpty()) continue
+            val state = put(key, previous, GroupStates(slot, states))
+            if (alerts.isEmpty()) db.commit(state)
+            else {
+                val at = now()
+                val job = Outbox("group", slot, at, alerts.keys.toList(), account = sub, generations = alerts)
+                db.commit(state, put(Key("OUT", "$slot#groups#$sub"), null, job, at + INTERVAL_MS))
+            }
+        }
         return result
     }
 
+    private data class GroupStates(val slot: Long = 0, val values: Map<String, Boolean> = emptyMap())
 
     fun record(slug: String, slot: Long, at: Long, variants: List<ShopVariant>, error: String?): Head {
         val key = headKey(slug)
