@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp" android:height="40dp"
+    android:viewportWidth="660" android:viewportHeight="660">
+    <path android:fillColor="#5C4EE5" android:pathData="@string/respool_curve" />
+    <group android:rotation="180" android:pivotX="330" android:pivotY="330">
+        <path android:fillColor="#00BF92" android:pathData="@string/respool_curve" />
+    </group>
+    <path android:fillColor="#0B123F" android:pathData="@string/respool_hub"
+        android:strokeColor="#FFFFFF" android:strokeWidth="10" />
+</vector>

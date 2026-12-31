@@ -1,0 +1,5 @@
+<resources>
+    <!-- Both halves of the ReSpool mark use the same curve around (330,330). -->
+    <string name="respool_curve" translatable="false">M330,17 L654,16 L582,95 L409,97 C275,100 172,176 172,275 C172,359 241,421 318,421 C358,421 390,406 410,374 C424,442 337,527 246,527 C134,527 48,420 48,298 C48,150 179,17 330,17 Z</string>
+    <string name="respool_hub" translatable="false">M288,330 A42,42 0,1 0,372,330 A42,42 0,1 0,288,330 Z</string>
+</resources>

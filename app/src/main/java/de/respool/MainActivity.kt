@@ -15,7 +15,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -84,6 +87,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -137,6 +141,27 @@ class MainActivity : ComponentActivity() {
         val LIGHT_SCRIM = AndroidColor.argb(0xe6, 0xFF, 0xFF, 0xFF)
         val DARK_SCRIM = AndroidColor.argb(0x80, 0x1b, 0x1b, 0x1b)
     }
+}
+
+@Composable
+private fun ReSpoolLogo() {
+    var started by rememberSaveable { mutableStateOf(false) }
+    val progress = remember { Animatable(if (started) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (!started) {
+            started = true
+            progress.animateTo(1f, tween(580))
+        }
+    }
+    Image(
+        painter = painterResource(R.drawable.ic_respool),
+        contentDescription = null, // The adjacent title already announces the app name.
+        modifier = Modifier.padding(start = 12.dp).size(40.dp).graphicsLayer {
+            rotationZ = -120f * (1f - progress.value)
+            scaleX = 0.72f + 0.28f * progress.value
+            scaleY = scaleX
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -204,6 +229,7 @@ private fun ReSpoolScreen() {
         topBar = {
             Column {
                 TopAppBar(
+                    navigationIcon = { ReSpoolLogo() },
                     title = {
                         Column {
                             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
@@ -214,7 +240,8 @@ private fun ReSpoolScreen() {
                                 queued -> if (wifiOnly) "Prüfung eingeplant · wartet ggf. auf WLAN"
                                     else "Prüfung eingeplant · wartet ggf. auf Internet"
                                 else -> "Bambu Lab · EU-Shop"
-                            }, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                            }, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     },
                     actions = {
