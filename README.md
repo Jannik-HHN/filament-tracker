@@ -58,6 +58,9 @@ Die folgenden Angaben zu Prüfintervallen, direktem Shop-Abruf und lokaler Speic
   Bei ausverkauften Varianten zeigt die App unter dem Diagramm die letzte bestätigte Verfügbarkeit
   aus dem gesamten geladenen Verlauf an, unabhängig vom gewählten Zeitraum.
   Tippe auf eine Messung oder halte den Finger gedrückt und ziehe ihn zum Ablesen über die Kurve.
+  Ziehe zwei Finger auseinander, um die Mengenachse zu vergrößern. Pfeile am oberen Rand
+  markieren höhere Werte. Antippen zeigt die tatsächliche Stückzahl. Ziehe die Finger zusammen
+  oder tippe auf „Zoom zurücksetzen“, um wieder den gesamten Mengenbereich zu sehen.
   Passt der gesamte Verlauf ins Diagramm, reicht zum Ablesen auch direktes Wischen.
 - Tracking pausieren und wieder aktivieren, ohne den Verlauf zu verlieren.
   Entfernen löscht auch die Historie (nach Rückfrage).

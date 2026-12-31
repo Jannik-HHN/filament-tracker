@@ -3,6 +3,7 @@ package de.respool
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -13,6 +14,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -221,7 +223,11 @@ private fun HistoryPlot(
     val currentVisible by rememberUpdatedState(visible)
     val currentRange by rememberUpdatedState(start to end)
     val marker = selected?.takeIf { it.time in start..end }
-    val max = (visible.mapNotNull { it.quantity }.maxOrNull() ?: 1).coerceAtLeast(1)
+    val peak = visible.maxOfOrNull { it.quantity ?: 0 } ?: 0
+    val autoMax = peak.coerceAtLeast(1)
+    val currentAutoMax by rememberUpdatedState(autoMax)
+    var limit by rememberSaveable(hours) { mutableStateOf<Int?>(null) }
+    val max = limit ?: autoMax
     val runs = remember(visible, maxGap) { chartRuns(visible, maxGap) }
     val failures = remember(visible) { visible.filter { it.available == null && it.quantity == null } }
     val line = scheme.primary
@@ -252,7 +258,7 @@ private fun HistoryPlot(
                     contentDescription = "Mengenverlauf: ${visible.size} Messungen, " +
                         "${visible.count { it.available == true }} verfügbar, " +
                         "${visible.count { it.available == false }} ausverkauft, " +
-                        "${visible.count { it.available == null }} fehlgeschlagen. Höchste Shop-Menge $max."
+                        "${visible.count { it.available == null }} fehlgeschlagen. Höchste Shop-Menge $peak. Skala bis $max Stück."
                 }
                 .pointerInput(hours, canPan) {
                     val padding = inset.toPx()
@@ -269,8 +275,29 @@ private fun HistoryPlot(
                         val width = (size.width - 2 * padding).coerceAtLeast(1f)
                         var dragging = false
                         var pan = false
+                        var pinching = false
+                        var ceiling = (limit ?: currentAutoMax).toFloat()
                         while (true) {
-                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            val event = awaitPointerEvent()
+                            if (event.changes.count { it.pressed } >= 2) {
+                                pinching = true
+                                selected = null
+                                val zoom = event.calculateZoom()
+                                if (zoom > 0f && zoom != 1f) {
+                                    ceiling = (ceiling / zoom).coerceIn(1f, currentAutoMax.toFloat())
+                                    // Keep the full gesture precision between rounded scale changes.
+                                    val step = when {
+                                        ceiling >= 1000 -> 100
+                                        ceiling >= 100 -> 10
+                                        else -> 1
+                                    }
+                                    limit = ((ceiling / step).roundToInt() * step).takeIf { it < currentAutoMax }
+                                }
+                                event.changes.forEach { it.consume() }
+                                continue
+                            }
+                            if (pinching) break
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) break
                             val delta = change.position - down.position
                             if (!dragging && delta.getDistance() > viewConfiguration.touchSlop) {
@@ -296,7 +323,7 @@ private fun HistoryPlot(
                 val baseline = size.height - padding
                 fun x(time: Long) =
                     padding + ((time - start).toDouble() / (end - start) * (size.width - 2 * padding)).toFloat()
-                fun y(quantity: Int) = baseline - quantity.toFloat() / max * chartHeight
+                fun y(quantity: Int) = baseline - quantity.coerceAtMost(max).toFloat() / max * chartHeight
                 for (fraction in listOf(0f, 0.5f, 1f)) {
                     val gridY = padding + fraction * chartHeight
                     drawLine(grid, Offset(padding, gridY), Offset(size.width - padding, gridY), 1.dp.toPx(),
@@ -305,27 +332,40 @@ private fun HistoryPlot(
                 }
                 val fill = Brush.verticalGradient(listOf(line.copy(alpha = 0.28f), line.copy(alpha = 0.02f)),
                     startY = padding, endY = baseline)
+                val style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 runs.forEach { run ->
+                    if (run.size < 2) return@forEach
+                    val area = Path()
                     val stroke = Path()
-                    run.forEachIndexed { index, sample ->
-                        val time = sample.time
-                        val quantity = requireNotNull(sample.quantity)
-                        if (index == 0) stroke.moveTo(x(time), y(quantity))
-                        else {
-                            stroke.lineTo(x(time), y(requireNotNull(run[index - 1].quantity)))
-                            stroke.lineTo(x(time), y(quantity))
+                    val firstX = x(run.first().time)
+                    val firstY = y(requireNotNull(run.first().quantity))
+                    area.moveTo(firstX, baseline)
+                    area.lineTo(firstX, firstY)
+                    stroke.moveTo(firstX, firstY)
+                    for (index in 1 until run.size) {
+                        val previous = run[index - 1]
+                        val previousQuantity = requireNotNull(previous.quantity)
+                        val nextX = x(run[index].time)
+                        val nextY = y(requireNotNull(run[index].quantity))
+                        area.lineTo(nextX, y(previousQuantity))
+                        area.lineTo(nextX, nextY)
+                        // The horizontal step retains the previous stock until the next check.
+                        if (previousQuantity == 0) {
+                            drawLine(soldOut, Offset(x(previous.time), baseline), Offset(nextX, baseline),
+                                style.width, cap = style.cap)
+                            stroke.moveTo(nextX, baseline)
+                        } else if (previousQuantity > max) {
+                            // A clipped plateau must not look like a reading exactly at the limit.
+                            stroke.moveTo(nextX, padding)
+                        } else {
+                            stroke.lineTo(nextX, y(previousQuantity))
                         }
+                        if (previous.quantity != run[index].quantity) stroke.lineTo(nextX, nextY)
                     }
-                    if (run.size > 1) {
-                        val area = Path().apply {
-                            addPath(stroke)
-                            lineTo(x(run.last().time), baseline)
-                            lineTo(x(run.first().time), baseline)
-                            close()
-                        }
-                        drawPath(area, fill)
-                        drawPath(stroke, line, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                    }
+                    area.lineTo(x(run.last().time), baseline)
+                    area.close()
+                    drawPath(area, fill)
+                    drawPath(stroke, line, style = style)
                 }
                 fun color(sample: Sample) = when {
                     sample.available == null -> failed
@@ -334,8 +374,15 @@ private fun HistoryPlot(
                 }
                 fun point(sample: Sample) = Offset(x(sample.time), sample.quantity?.let(::y) ?: baseline)
                 val dot = if (visible.size > 60) 1.6.dp.toPx() else 2.8.dp.toPx()
+                val arrow = 4.dp.toPx()
                 runs.forEach { run ->
-                    run.forEach { sample -> drawCircle(color(sample), dot, point(sample)) }
+                    run.forEach { sample ->
+                        val position = point(sample)
+                        if (requireNotNull(sample.quantity) > max) {
+                            drawLine(line, position + Offset(-arrow, 0f), position + Offset(0f, -arrow), style.width)
+                            drawLine(line, position + Offset(arrow, 0f), position + Offset(0f, -arrow), style.width)
+                        } else drawCircle(color(sample), dot, position)
+                    }
                 }
                 failures.forEach { drawCircle(failed, dot, point(it)) }
                 marker?.let { sample ->
@@ -350,6 +397,12 @@ private fun HistoryPlot(
                 Text(formatTime(start), Modifier.weight(1f), style = axis, color = scheme.onSurfaceVariant)
                 Text(formatTime(end), Modifier.weight(1f), style = axis, color = scheme.onSurfaceVariant,
                     textAlign = TextAlign.End)
+            }
+            if (limit != null) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Max. $peak Stk.", Modifier.weight(1f), style = axis, color = scheme.onSurfaceVariant)
+                    TextButton(onClick = { limit = null }) { Text("Zoom zurücksetzen") }
+                }
             }
         }
     }
