@@ -22,6 +22,14 @@ Diese Übersicht beschreibt den Stand im Repository. Sie umfasst die [manuelle E
 | [server](../../server/src/main/kotlin/de/respool/server/) | Drei Java-21-Lambdas nutzen dasselbe Server-JAR mit verschiedenen Einstiegspunkten aus `Handlers.kt`. `Api.kt` bedient die App, `Polling.kt` ruft über `ShopClient` die Produktseiten ab und wertet sie mit `ShopParser` aus. `Dispatch.kt` versendet. `Database.kt` kapselt DynamoDB. |
 | [infra](../../infra/) | Python erzeugt das CloudFormation-Template, installiert Funktionen, konfiguriert Zeitpläne und übernimmt die Familienliste aus `families.json`. |
 
+### Die drei Lambda-Funktionen
+
+| Funktion | Auslöser | Aufgabe |
+|---|---|---|
+| `respool-api` | Anfrage der Android-App | Liefert Katalog und Messverlauf und speichert Änderungen an Abos und Tracking-Gruppen. |
+| `respool-poll` | Alle 10 Minuten | Prüft die Verfügbarkeit im Shop, speichert Messwerte und legt bei passenden Änderungen Versandaufträge an. |
+| `respool-dispatch` | Jede Minute | Liest offene Versandaufträge und verschickt fällige Push-Nachrichten über Firebase. |
+
 ### Android als Server-Client
 
 `ReSpoolStore` hält die synchronisierte Auswahl, Messungen und Gruppen in den SQLite-Tabellen `watches`, `samples` und `tracking_groups`. Bei einem Schemawechsel wird dieser Cache neu aufgebaut. `StockNotifications` zeigt geprüfte Push-Meldungen an. WorkManager übernimmt nur die Geräteanmeldung für Push. Die WLAN-Einstellung gilt für appgesteuerte Abrufe einschließlich der Farbmuster. Browser, externe Links und Push können unabhängig davon Mobilfunk verwenden.

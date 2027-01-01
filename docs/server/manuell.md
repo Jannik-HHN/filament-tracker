@@ -407,6 +407,12 @@ respool-dispatch.zip
 
 ### 9.1 Drei Funktionen anlegen
 
+| Funktion | Auslöser | Aufgabe |
+|---|---|---|
+| `respool-api` | Anfrage der Android-App | Liefert Katalog und Messverlauf und speichert Änderungen an Abos und Tracking-Gruppen. |
+| `respool-poll` | Alle 10 Minuten | Prüft die Verfügbarkeit im Shop, speichert Messwerte und legt bei passenden Änderungen Versandaufträge an. |
+| `respool-dispatch` | Jede Minute | Liest offene Versandaufträge und verschickt fällige Push-Nachrichten über Firebase. |
+
 **Zurück zu AWS** · Kontrolliere im Kontomenü `respool-operator`, in der Regionsauswahl Frankfurt und in deiner Notiz den Ablaufzeitpunkt der Einrichtungsrechte. Halte den Ordner mit den fertigen ZIP-Dateien geöffnet. Denke nach einer längeren Pause an Abschnitt 1.8.
 
 Öffne [AWS Lambda](https://console.aws.amazon.com/lambda/home?region=eu-central-1) → **Functions / Event Functions**. Lege jede Tabellenzeile einzeln an. Alle verwenden **Java 21**, Architektur **x86_64**, **512 MB** Arbeitsspeicher, Standard-Lambda-Ausführung und **keine VPC-Anbindung**. Damit können sie den Shop, öffentliche Cognito-Endpunkte und Google erreichen. Lass SnapStart, Provisioned Concurrency, zusätzliche Insights und Tracing aus.

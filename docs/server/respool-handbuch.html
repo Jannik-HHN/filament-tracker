@@ -516,6 +516,16 @@ table{width:100%;border-collapse:collapse;font-size:0.93em;margin:24px 0;overflo
 <p><a href="https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-other-clouds">Google-Anleitung für AWS, Attributzuordnung und Download</a> · <a href="https://docs.cloud.google.com/iam/docs/workload-download-cred-and-grant-access">Dienstkonto gezielt freigeben</a></p>
 <h2 id="9-lambda">9. Lambda</h2>
 <h3 id="91-drei-funktionen-anlegen">9.1 Drei Funktionen anlegen</h3>
+<table>
+<thead>
+<tr><th>Funktion</th><th>Auslöser</th><th>Aufgabe</th></tr>
+</thead>
+<tbody>
+<tr><td><code>respool-api</code></td><td>Anfrage der Android-App</td><td>Liefert Katalog und Messverlauf und speichert Änderungen an Abos und Tracking-Gruppen.</td></tr>
+<tr><td><code>respool-poll</code></td><td>Alle 10 Minuten</td><td>Prüft die Verfügbarkeit im Shop, speichert Messwerte und legt bei passenden Änderungen Versandaufträge an.</td></tr>
+<tr><td><code>respool-dispatch</code></td><td>Jede Minute</td><td>Liest offene Versandaufträge und verschickt fällige Push-Nachrichten über Firebase.</td></tr>
+</tbody>
+</table>
 <p><strong>Zurück zu AWS</strong> · Kontrolliere im Kontomenü <code>respool-operator</code>, in der Regionsauswahl Frankfurt und in deiner Notiz den Ablaufzeitpunkt der Einrichtungsrechte. Halte den Ordner mit den fertigen ZIP-Dateien geöffnet. Denke nach einer längeren Pause an Abschnitt 1.8.</p>
 <p>Öffne <a href="https://console.aws.amazon.com/lambda/home?region=eu-central-1">AWS Lambda</a> → <strong>Functions / Event Functions</strong>. Lege jede Tabellenzeile einzeln an. Alle verwenden <strong>Java 21</strong>, Architektur <strong>x86_64</strong>, <strong>512 MB</strong> Arbeitsspeicher, Standard-Lambda-Ausführung und <strong>keine VPC-Anbindung</strong>. Damit können sie den Shop, öffentliche Cognito-Endpunkte und Google erreichen. Lass SnapStart, Provisioned Concurrency, zusätzliche Insights und Tracing aus.</p>
 <table>
