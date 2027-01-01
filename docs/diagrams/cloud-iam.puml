@@ -1,0 +1,73 @@
+@startuml
+!pragma layout smetana
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultTextAlignment center
+skinparam rectangleBorderColor #49647B
+skinparam rectangleBackgroundColor #EAF3FF
+skinparam ArrowColor #415972
+skinparam ArrowFontSize 12
+skinparam ranksep 44
+skinparam nodesep 30
+title ReSpool  |  Serverbetrieb und Zugriffswege
+rectangle "Android\nReSpool" as app #FFF0D6
+rectangle "Cognito User Pool\nDomain + Android-Client" as login
+rectangle "Cognito Identity Pool\nauthenticated" as ids
+rectangle "Phone" as phone #EDE3FF
+rectangle "Function URL\nAWS_IAM" as url
+rectangle "Lambda\nrespool-api" as api
+rectangle "EventBridge Scheduler\n2 Zeitpläne" as timer
+rectangle "Scheduler" as invoke #EDE3FF
+rectangle "Lambda\nrespool-poll" as poll
+rectangle "Lambda\nrespool-dispatch" as send
+rectangle "Bambu Lab\nEU-Shop" as shop #FFF0D6
+rectangle "ApiRole" as ar #EDE3FF
+rectangle "PollRole" as pr #EDE3FF
+rectangle "DispatchRole" as dr #EDE3FF
+rectangle "DynamoDB · respool\nMessungen, Abos, Geräte, OUT" as db
+rectangle "CloudWatch\nLogs, Metriken, Alarme" as cw
+rectangle "SNS\nAlerts" as sns
+rectangle "AWS Budgets" as budget
+rectangle "Betrieb\nE-Mail" as mail #FFF0D6
+rectangle "SSM Parameter Store\n/respool/fcm" as ssm
+rectangle "Google STS + WIF\nAWS-Provider" as wif #D6F5E9
+rectangle "Google-Dienstkonto\nrespool-fcm" as sa #D6F5E9
+rectangle "Firebase Cloud Messaging\nHTTP v1" as fcm #D6F5E9
+rectangle "Android\nRestockService" as recv #FFF0D6
+rectangle "respool-operator\nReSpoolOperations" as op #FFF0D6
+op --> db : Familien + Anfragen
+app -right-> login : Code + PKCE
+login --> ids : ID-Token via App
+ids .right.> phone : Rollenzuordnung
+phone --> url : SigV4 via App
+url --> api : Access-Token
+timer ..> invoke : AssumeRole
+invoke --> poll : 10 min
+invoke --> send : 1 min
+poll --> shop : HTTPS
+poll ..> pr
+api ..> ar
+send ..> dr
+ar --> db
+pr --> db
+dr --> db
+ar --> cw
+pr --> cw
+dr --> cw
+db --> cw : Schreibdrosselung
+cw --> sns
+sns --> mail
+budget --> mail : Kosten
+dr --> wif : A · AWS-Identität
+dr --> ssm : B · GetParameter
+wif --> sa : Workload Identity User
+ssm --> sa : Schlüssel via Dispatch
+sa --> fcm : FCM API Admin
+fcm --> recv : Push an FID
+legend bottom
+  |<#EAF3FF> AWS |<#EDE3FF> IAM-Rolle |<#D6F5E9> Google |<#FFF0D6> Extern |
+  Gepunktet = Rollenzuordnung. Durchgezogen = Aufruf, Zugriff oder Datenfluss.
+  A und B sind Alternativen. Beide Android-Knoten stehen für dieselbe App.
+endlegend
+@enduml

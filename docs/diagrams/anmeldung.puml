@@ -1,0 +1,51 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam ParticipantBackgroundColor #EAF3FF
+skinparam ArrowColor #415972
+hide footbox
+title ReSpool  |  Vom Login zum persönlichen API-Aufruf
+participant "Android\nCloudClient" as app
+participant "Cognito\nUser Pool" as pool
+participant "Cognito\nIdentity Pool" as ids
+participant "Lambda URL\nAWS_IAM" as url
+participant "ApiHandler" as api
+database "DynamoDB" as db
+group Anmeldung im Browser
+app -> pool : Authorization Code mit PKCE
+pool --> app : de.respool://callback mit Code
+app -> pool : Code + Verifier
+pool --> app : ID-, Access- und Refresh-Token
+end
+group AWS-Zugriff
+app -> ids : GetId und GetCredentialsForIdentity\nmit ID-Token
+note right of ids : authenticated → Phone
+ids --> app : Temporäre AWS-Zugangsdaten
+app -> url : GET /v1/me\nSigV4 + x-respool-access
+url -> url : IAM-Aufrufrechte prüfen
+end
+group Kontozuordnung
+url -> api : Request mit Access-Token
+opt Schlüssel fehlen im Cache oder Cache abgelaufen
+api -> pool : Öffentliche Signaturschlüssel (JWKS)
+pool --> api : Schlüsselsatz
+end
+api -> api : Signatur und Claims prüfen
+alt Token gültig
+api --> url : 200 mit sub aus dem Access-Token
+else Token ungültig
+api --> url : 401
+end
+url --> app : HTTP-Antwort
+opt Erfolg und passendes Konto
+app -> app : AuthState verschlüsselt speichern
+app -> url : GET /v1/me/subscriptions (erneut signiert)
+url -> api : Gleiche Tokenprüfung
+api -> db : USERS / sub
+db --> api : Auswahl und Revision
+api --> url : 200
+url --> app : Auswahl und Revision
+end
+end
+@enduml

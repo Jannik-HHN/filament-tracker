@@ -5,6 +5,12 @@ Android 8.0 oder neuer. Das Projekt unterstützt lokalen Betrieb und Server-Trac
 
 **Wechsel zu ReSpool** · Die neue Android-App-ID `de.respool` führt zu einer separaten Installation. Auswahl und lokale Historie bleiben in der vorherigen App. Wähle die Varianten in ReSpool neu aus. Für Push kannst du das bisherige Firebase-Projekt verwenden und darin [ReSpool als neue Android-App registrieren](docs/server-manuell.md#81-android-und-versandkonto).
 
+[Aufbau und Datenflüsse](docs/architektur.md) · [AWS, Firebase und IAM](docs/diagrams/cloud-iam.svg) · [PlantUML-Quellen](docs/architektur.md#diagramme-bearbeiten)
+
+[Projektstruktur und Git](docs/projektstruktur.md) · [HTML-Version](docs/projektstruktur.html)
+
+Die [TODO-Liste](docs/TODO.md) dient der Planung und Nachverfolgung offener Aufgaben.
+
 ## Tracking-Gruppen
 
 [Anleitung zum Update von Server und Android-App mit AWS-Kostencheck](docs/gruppen-update.md)

@@ -1,0 +1,48 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam ParticipantBackgroundColor #EAF3FF
+skinparam ArrowColor #415972
+hide footbox
+title ReSpool  |  Vom Ausverkauf zur Gruppenmeldung
+participant Scheduler as clock
+participant Poll
+participant "EU-Shop" as shop
+database DynamoDB as db
+participant Dispatch
+participant FCM
+participant Android as app
+group Alle 10 Minuten
+clock -> Poll : scheduledTime
+Poll -> db : Zeitfenster einmalig reservieren (RUN)
+loop Freigegebene Familien
+Poll -> shop : Produktseite laden
+shop --> Poll : Varianten oder Fehler
+Poll -> db : HEAD, Verlauf, Index und ggf. Einzelauftrag
+end
+Poll -> db : Gruppen und bisherigen Zustand lesen
+alt Nach Ausverkauf alle Mitglieder im selben Lauf verfügbar
+Poll -> db : Gruppenstatus + Auftrag in OUT atomar schreiben
+else Ausgangswert, unvollständige Messung oder kein Wechsel
+Poll -> db : Zustand fortführen, kein Gruppenauftrag
+end
+end
+group Unabhängig jede Minute
+clock -> Dispatch : Versand starten
+Dispatch -> db : Fällige Aufträge aus OUT reservieren
+Dispatch -> db : Gruppe, Version, Messungen und Geräte prüfen
+opt Auftrag gültig und Ziel aktiv
+Dispatch -> FCM : HTTP v1 mit FID, Ereignis-ID und Restlaufzeit
+alt Angenommen
+FCM --> Dispatch : Erfolg
+Dispatch -> db : Ziel als verarbeitet markieren
+FCM ->> app : Datennachricht
+app -> app : Bindung, Alter, Gruppenversion\nund Ereignis-ID prüfen
+else HTTP 429 oder 5xx
+Dispatch -> db : Wiederholung innerhalb der Frist vormerken,\nsofern Versuche verbleiben
+end
+end
+Dispatch -> db : Erledigte oder abgelaufene Aufträge löschen
+end
+@enduml
