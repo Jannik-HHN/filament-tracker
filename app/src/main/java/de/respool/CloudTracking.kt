@@ -2,10 +2,10 @@ package de.respool
 
 import android.content.Context
 import android.content.Intent
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.ExistingWorkPolicy
-import androidx.work.WorkManager
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
@@ -13,18 +13,18 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import de.respool.data.*
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.io.IOException
 import java.util.UUID
 
-class CloudTracking(private val app: ReSpoolApplication, policy: WifiNetworkPolicy) {
+class CloudTracking(private val app: ReSpoolApplication, private val api: CloudApi) {
     private val prefs = app.getSharedPreferences("cloud", Context.MODE_PRIVATE)
-    val client = CloudConfig.read(app)?.let { CloudClient(app, it, policy) }
+    fun loginIntent() = api.login()
+    fun cancelRequests() = api.cancel()
+
     val signedIn = MutableStateFlow(prefs.contains("account"))
-    val serverMode get() = prefs.getBoolean("server", false)
     val families = MutableStateFlow<List<Family>>(emptyList())
     val lastSync = MutableStateFlow(prefs.getLong("sync", 0L))
     val pushReady = MutableStateFlow(false)
@@ -33,7 +33,6 @@ class CloudTracking(private val app: ReSpoolApplication, policy: WifiNetworkPoli
     val pendingPauses = MutableStateFlow(muted())
     private val notifications = StockNotifications(app)
     private val mutex = Mutex()
-    private val api get() = checkNotNull(client)
     private val installation get() = prefs.getString("installation", null)!!
     private val binding get() = prefs.getString("binding", null)!!
     private var revision = -1L
@@ -46,34 +45,18 @@ class CloudTracking(private val app: ReSpoolApplication, policy: WifiNetworkPoli
 
     suspend fun login(data: Intent) = mutex.withLock {
         val sub = api.exchange(data, prefs.getString("account", null))
-        app.store.reload()
         val catalog = api.catalog().families
-        var remote = api.selection()
-        if (!serverMode) {
-            val missing = app.store.watches.value.filter { it.id !in remote.watches }
-            for (batch in missing.chunked(40)) {
-                val changes = batch.map { Change(it.slug, it.id, it.enabled, LegacyLabel(it.product, it.label)) }
-                remote = api.modify(Changes(remote.revision, UUID.randomUUID().toString(), changes))
-            }
-            for (group in app.store.groups.value) {
-                if (group.id !in remote.groups) {
-                    remote = api.modify(Changes(remote.revision, UUID.randomUUID().toString(),
-                        groupEdit = GroupEdit(group.id, group)))
-                    if (group.id !in remote.groups) throw IOException("Bitte zuerst den Server aktualisieren.")
-                }
-            }
-        }
+        val remote = api.selection()
         val device = prefs.getString("installation", null) ?: UUID.randomUUID().toString()
         val session = prefs.getString("binding", null) ?: UUID.randomUUID().toString()
         prefs.getString("fid", null)?.let {
-            api.request("PUT", "/me/devices/$device", Registration(it, session, false))
+            api.device(device, Registration(it, session, false))
         }
         check(prefs.edit().putString("account", sub).putString("binding", session)
-            .putString("installation", device).putBoolean("server", true).commit())
-        stopLocalChecks()
-        signedIn.value = true
+            .putString("installation", device).commit())
         families.value = catalog
         apply(remote)
+        signedIn.value = true
         if (FirebaseApp.getApps(app).isNotEmpty()) {
             val messaging = FirebaseMessaging.getInstance()
             messaging.isAutoInitEnabled = true
@@ -82,21 +65,15 @@ class CloudTracking(private val app: ReSpoolApplication, policy: WifiNetworkPoli
         refreshDevice()
     }
 
-    private fun stopLocalChecks() {
-        val work = WorkManager.getInstance(app)
-        listOf("stock-periodic", "stock-manual").forEach { work.cancelUniqueWork(it).result.get() }
-        app.store.watches.value.forEach { notifications.cancel(it.id) }
-    }
-
     suspend fun logout() = mutex.withLock {
         // Keep the active session if deregistration fails. Never reuse that target for another account.
-        api.request("DELETE", "/me/devices/$installation")
+        api.device(installation, null)
         if (FirebaseApp.getApps(app).isNotEmpty()) FirebaseMessaging.getInstance().isAutoInitEnabled = false
         app.store.watches.value.forEach { notifications.cancel(it.id) }
         app.store.readGroups().forEach { notifications.cancel(it.id) }
         app.store.clearAccount()
         api.clear()
-        check(prefs.edit().clear().putBoolean("server", true).commit())
+        check(prefs.edit().clear().commit())
         revision = -1L
         families.value = emptyList()
         pendingPauses.value = emptySet()
@@ -106,7 +83,7 @@ class CloudTracking(private val app: ReSpoolApplication, policy: WifiNetworkPoli
     }
 
     fun registered(fid: String) {
-        if (!serverMode || !signedIn.value) return
+        if (!signedIn.value) return
         prefs.edit().putString("fid", fid).apply()
         WorkManager.getInstance(app).enqueueUniqueWork("push-registration", ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<RegistrationWorker>().build())
@@ -117,7 +94,7 @@ class CloudTracking(private val app: ReSpoolApplication, policy: WifiNetworkPoli
     private suspend fun refreshDevice() {
         val fid = prefs.getString("fid", null) ?: return
         val enabled = notifications.enabled()
-        api.request("PUT", "/me/devices/$installation", Registration(fid, binding, enabled))
+        api.device(installation, Registration(fid, binding, enabled))
         pushReady.value = enabled
     }
 
@@ -137,24 +114,24 @@ class CloudTracking(private val app: ReSpoolApplication, policy: WifiNetworkPoli
         notifications.cancel(id)
     }
 
-    private suspend fun mutate(changes: List<Change>, edit: GroupEdit? = null): Selection {
+    private suspend fun mutate(changes: List<Change>, edit: GroupEdit? = null) {
         if (revision < 0) revision = api.selection().revision
         val selection = api.modify(Changes(revision, UUID.randomUUID().toString(), changes, edit))
         apply(selection)
         setMuted(muted() - changes.map { it.id }.toSet())
-        return selection
     }
 
-    suspend fun update(changes: List<Change>, edit: GroupEdit? = null) = mutex.withLock {
-        if (changes.isNotEmpty() || edit != null) {
-            val result = mutate(changes, edit)
-            if (edit?.group != null && edit.id !in result.groups)
-                throw IOException("Bitte zuerst den Server aktualisieren.")
-        }
+    private suspend fun <T> withAccount(action: suspend () -> T): T = mutex.withLock {
+        if (!signedIn.value) throw CloudFailure(401)
+        action()
     }
 
-    suspend fun load(slug: String): List<ShopVariant> = mutex.withLock { api.load(slug).variants }
-    suspend fun suggest(slug: String) = mutex.withLock { api.request("POST", "/family-requests", Proposal(slug)) }
+    suspend fun update(changes: List<Change>, edit: GroupEdit? = null) = withAccount {
+        if (changes.isNotEmpty() || edit != null) mutate(changes, edit)
+    }
+
+    suspend fun load(slug: String): List<ShopVariant> = withAccount { api.load(slug).variants }
+    suspend fun suggest(slug: String) = withAccount { api.suggest(slug) }
 
     suspend fun sync() = mutex.withLock {
         if (!signedIn.value) return@withLock
@@ -169,7 +146,7 @@ class CloudTracking(private val app: ReSpoolApplication, policy: WifiNetworkPoli
             setMuted(muted() - pending)
             // Bring all charts up to date before paging back through older history.
             val queue = ArrayDeque(app.store.watches.value.groupBy { it.slug }.map { (slug, watches) ->
-                SyncRequest(slug, revision, watches.minOf { it.through ?: 0L }) to watches.map { it.id }
+                SyncRequest(slug, revision, watches.minOf { it.through }) to watches.map { it.id }
             })
             while (queue.isNotEmpty()) {
                 val (request, ids) = queue.removeFirst()
@@ -226,7 +203,7 @@ class CloudTracking(private val app: ReSpoolApplication, policy: WifiNetworkPoli
     }
 }
 
-// FID registration replaces the legacy onNewToken callback.
+// Firebase delivers installation IDs via onRegistered.
 @android.annotation.SuppressLint("MissingFirebaseInstanceTokenRefresh")
 class RestockService : FirebaseMessagingService() {
     override fun onRegistered(installationId: String) = (application as ReSpoolApplication).cloud.registered(installationId)

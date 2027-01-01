@@ -31,11 +31,11 @@ table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{text-align:le
 │   ├── src/test/java/de/respool/  Android- und Robolectric-Tests
 │   └── google-services.json       Lokale Firebase-Konfiguration
 ├── shared/src/
-│   ├── main/kotlin/de/respool/data/    Shop und Datenprotokoll
-│   └── test/kotlin/de/respool/data/    Parser-Tests
+│   ├── main/kotlin/de/respool/data/    Shop-Links und Datenprotokoll
+│   └── test/kotlin/de/respool/data/    URL-Tests
 ├── server/src/
 │   ├── main/kotlin/de/respool/server/  Lambda-Backend
-│   └── test/kotlin/de/respool/server/  API, Tokens, DynamoDB, Versand
+│   └── test/kotlin/de/respool/server/  Parser, API, Tokens, DynamoDB, Versand
 ├── infra/                         AWS-Bereitstellung und Tests
 ├── gradle/wrapper/                Gradle-Startprogramm und Version
 ├── docs/
@@ -54,10 +54,10 @@ table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{text-align:le
 <tr><th>Bereich</th><th>Dateien und Zuständigkeit</th></tr>
 </thead><tbody>
 <tr><td>Android-Oberfläche</td><td><code>MainActivity.kt</code> und <code>ReSpoolViewModel.kt</code> steuern Ansichten und Aktionen. <code>Components.kt</code>, <code>Groups.kt</code> und <code>Theme.kt</code> enthalten UI-Bausteine, Gruppenansicht und Gestaltung.</td></tr>
-<tr><td>Lokales Tracking</td><td><code>Tracking.kt</code> plant Prüfungen und löst Meldungen aus. <code>NetworkSettings.kt</code> regelt die WLAN-Nutzung. Unter <code>data/</code> liegen <code>Models.kt</code>, <code>ReSpoolStore.kt</code> für SQLite samt Migrationen und <code>Swatch.kt</code> für Farbmuster.</td></tr>
+<tr><td>Android-Dienste</td><td><code>ReSpoolApplication.kt</code> stellt Client, Cache und Push-Anzeige bereit. <code>NetworkSettings.kt</code> regelt die WLAN-Nutzung. Unter <code>data/</code> liegen <code>Models.kt</code>, <code>ReSpoolStore.kt</code> für den SQLite-Cache und <code>Swatch.kt</code> für Farbmuster.</td></tr>
 <tr><td>Cloud auf Android</td><td><code>CloudClient.kt</code> übernimmt Anmeldung, Sitzung und signierte API-Aufrufe. <code>CloudTracking.kt</code> synchronisiert Auswahl und Verlauf, registriert Geräte und verarbeitet Push-Nachrichten.</td></tr>
-<tr><td>Gemeinsamer Code</td><td>In <code>shared/</code> lädt und analysiert <code>ShopClient.kt</code> die Shopseiten. <code>ShopModels.kt</code> beschreibt die Shopdaten. <code>Protocol.kt</code> definiert API-Modelle, Zeitintervalle und Messwerte für beide Seiten.</td></tr>
-<tr><td>Backend</td><td>In <code>server/</code> verbindet <code>Handlers.kt</code> Lambda mit Anwendungscode und prüft Tokens. <code>Api.kt</code> verwaltet Kontodaten und Synchronisation, <code>Polling.kt</code> misst Bestände, <code>Dispatch.kt</code> versendet per FCM. <code>Database.kt</code> kapselt DynamoDB.</td></tr>
+<tr><td>Gemeinsamer Code</td><td><code>ShopUrls.kt</code> prüft Produktlinks und Adressen für Farbmuster. <code>ShopModels.kt</code> und <code>Protocol.kt</code> definieren Modelle und API-Nachrichten.</td></tr>
+<tr><td>Backend</td><td>In <code>server/</code> verbindet <code>Handlers.kt</code> Lambda mit Anwendungscode und prüft Tokens. <code>Api.kt</code> verwaltet Kontodaten und Synchronisation, <code>Polling.kt</code> misst Bestände über den Shop-Abruf und Parser in ShopClient.kt, <code>Dispatch.kt</code> versendet per FCM. <code>Database.kt</code> kapselt DynamoDB.</td></tr>
 <tr><td>Bereitstellung</td><td><code>infra/stack.py</code> erzeugt das CloudFormation-Template. <code>deploy.py</code> installiert Funktionen und Zeitpläne. <code>families.json</code> enthält die Startkonfiguration der Produktfamilien. <code>requirements.txt</code> und <code>test_infra.py</code> gehören zur Python-Umgebung und deren Tests.</td></tr>
 <tr><td>Build</td><td><code>settings.gradle.kts</code> bindet Module ein. Das zentrale <code>build.gradle.kts</code> legt Plugins fest, die drei modulspezifischen Dateien konfigurieren Abhängigkeiten und Aufgaben. <code>gradle.properties</code> enthält gemeinsame Einstellungen.</td></tr>
 <tr><td>Dokumentation</td><td><code>README.md</code> ist der Einstieg. Unter <code>docs/</code> liegen Architektur, Serverbetrieb, manuelle Einrichtung, Updates und offene Aufgaben. <code>server/templates/cloud.example.json</code> und <code>server/templates/iam/</code> liefern Vorlagen mit Platzhaltern.</td></tr>
@@ -85,7 +85,7 @@ table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{text-align:le
 </thead><tbody>
 <tr><td><code>local.properties</code>, <code>.idea/</code>, <code>*.iml</code></td><td>Lokale SDK-Pfade und IDE-Einstellungen unterscheiden sich je Rechner. Beim Projektimport neu erzeugen oder den SDK-Pfad selbst setzen.</td></tr>
 <tr><td><code>app/src/main/assets/cloud.json</code></td><td>Enthält die Endpunkte und Cognito-IDs der eigenen Umgebung. Entsteht beim Skript-Deployment oder aus der manuellen Vorlage. Ohne diese Datei baut Gradle die lokale Variante.</td></tr>
-<tr><td><code>app/google-services.json</code></td><td>Firebase-App-Konfiguration für das eigene Projekt. Aus Firebase herunterladen. Für den Cloud-Build erforderlich. Die Datei enthält keine privaten Schlüssel des Versandkontos.</td></tr>
+<tr><td><code>app/google-services.json</code></td><td>Firebase-App-Konfiguration für das eigene Projekt. Aus Firebase herunterladen. Für das Android-Paket erforderlich. Die Datei enthält keine privaten Schlüssel des Versandkontos.</td></tr>
 <tr><td><code>infra/*.local.json</code></td><td>Umgebungsspezifische Eingaben. Bei Bedarf separat aufbewahren. Gradle erzeugt sie nicht.</td></tr>
 <tr><td><code>infra/*service-account*.json</code></td><td>Kann private Google-Dienstkontoschlüssel enthalten. Solche Schlüssel geschützt außerhalb des Repositorys verwahren.</td></tr>
 <tr><td><code>*.tfstate*</code></td><td>Vorsorglicher Ausschluss für Terraform-Zustand und Sicherungen, die sensible Werte enthalten können. Dieses Projekt verwendet CloudFormation.</td></tr>
@@ -107,21 +107,21 @@ table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{text-align:le
 <tr><td>App auf einem Gerät installieren</td><td><code>./gradlew :app:installDebug</code></td><td>Baut und installiert die Debug-APK auf verbundenen Geräten oder Emulatoren. Für ein Update muss die Signatur passen.</td></tr>
 <tr><td>Serverpaket bauen</td><td><code>./gradlew :server:lambdaZip</code></td><td>Erzeugt <code>respool.zip</code> und <code>respool-dispatch.zip</code> in <code>server/build/distributions/</code>. Nur das Versandpaket enthält die erforderliche <code>infra/local/google-wif.json</code> neben <code>lib/</code>.</td></tr>
 <tr><td>JVM-Bibliotheken bauen</td><td><code>./gradlew :shared:jar :server:jar</code></td><td>Erzeugt die einzelnen JARs in <code>shared/build/libs/</code> und <code>server/build/libs/</code>. Für Lambda verwende die ZIPs.</td></tr>
-<tr><td>Shop-Parser testen</td><td><code>./gradlew :shared:test</code></td><td>Prüft unter anderem Produktlinks, Varianten, Mengen und fehlerhafte Shop-Antworten.</td></tr>
-<tr><td>Server testen</td><td><code>./gradlew :server:test</code></td><td>Prüft unter anderem API, Prüfablauf und Versand. Der DynamoDB-Integrationstest ist separat zuschaltbar.</td></tr>
+<tr><td>Shop-Links testen</td><td><code>./gradlew :shared:test</code></td><td>Prüft EU-Produktlinks und erlaubte Bildadressen.</td></tr>
+<tr><td>Server testen</td><td><code>./gradlew :server:test</code></td><td>Prüft unter anderem Shop-Parser, API, Prüfablauf und Versand. Der DynamoDB-Integrationstest ist separat zuschaltbar.</td></tr>
 <tr><td>App testen</td><td><code>./gradlew :app:testDebugUnitTest</code></td><td>Führt lokale JVM- und Robolectric-Tests für die Debug-Variante aus. Ein Emulator ist dafür entbehrlich.</td></tr>
 <tr><td>Android-Code analysieren</td><td><code>./gradlew :app:lintDebug</code></td><td>Sucht statisch nach Android-Problemen. Bericht unter <code>app/build/reports/lint-results-debug.html</code>.</td></tr>
 </tbody></table>
-<p><strong>App-Konfiguration</strong> – Ohne <code>app/src/main/assets/cloud.json</code> baut das Projekt die lokale App. Ist die Datei vorhanden, erwartet Gradle auch <code>app/google-services.json</code> für <code>de.respool</code>. Das prüft das App-Buildskript <code>app/build.gradle.kts</code> bereits beim Konfigurieren des Projekts.</p>
+<p><strong>App-Konfiguration</strong> – Für APK und App Bundle brauchst du <code>app/src/main/assets/cloud.json</code> und <code>app/google-services.json</code> für <code>de.respool</code>. Unit-Tests, Lint und Server-Build funktionieren auch ohne diese Dateien.</p>
 <p><strong>Server-Update</strong> – Für die Ersteinrichtung und jedes Update verwendest du nach der WIF-Einrichtung denselben Befehl <code>./gradlew :server:lambdaZip</code>. Die Update-Anleitung (<code>docs/server/update.md</code>) erklärt die Paketwahl und den Upload.</p>
 <h3>Build und Tests zusammen ausführen</h3>
 <pre><code>./gradlew :shared:test :server:test :server:lambdaZip :app:assembleDebug :app:testDebugUnitTest :app:lintDebug</code></pre>
 <p>Dieser Aufruf kombiniert die drei Testsuiten mit beiden Server-ZIPs, Debug-APK und Lint. Er installiert keine App und ändert keine AWS-Ressourcen. Mit <code>--dry-run</code> siehst du vorab, welche Aufgaben Gradle einplant. <code>UP-TO-DATE</code> bedeutet, dass Gradle vorhandene Ergebnisse wiederverwenden konnte.</p>
-<p>Die HTML-Testberichte liegen jeweils unter <code>&lt;Modul&gt;/build/reports/tests/&lt;Aufgabe&gt;/index.html</code>, etwa für die App unter <code>app/build/reports/tests/testDebugUnitTest/index.html</code>. Für eine einzelne Testklasse verwende beispielsweise <code>./gradlew :shared:test --tests 'de.respool.data.ShopParserTest'</code>.</p>
+<p>Die HTML-Testberichte liegen jeweils unter <code>&lt;Modul&gt;/build/reports/tests/&lt;Aufgabe&gt;/index.html</code>, etwa für die App unter <code>app/build/reports/tests/testDebugUnitTest/index.html</code>. Für eine einzelne Testklasse verwende beispielsweise <code>./gradlew :server:test --tests 'de.respool.server.ShopParserTest'</code>.</p>
 <h3>Optionale Integrationstests</h3>
 <p>Die folgenden Beispiele setzen Umgebungsvariablen für einen Aufruf in Bash. In PowerShell setzt du sie vor dem Aufruf etwa mit <code>$env:FILAMENT_LIVE_TESTS = '1'</code> und entfernst sie danach mit <code>Remove-Item Env:FILAMENT_LIVE_TESTS</code>. Für DynamoDB verwende entsprechend <code>DYNAMODB_LOCAL</code>.</p>
 <ul>
-<li><code>FILAMENT_LIVE_TESTS=1 ./gradlew :shared:test --rerun-tasks</code> ruft echte Produktseiten im EU-Shop ab. <code>--rerun-tasks</code> erzwingt die erneute Ausführung auch bei unverändertem Code.</li>
+<li><code>FILAMENT_LIVE_TESTS=1 ./gradlew :server:test --tests de.respool.server.ShopParserTest --rerun-tasks</code> ruft echte Produktseiten im EU-Shop ab. <code>--rerun-tasks</code> erzwingt die erneute Ausführung auch bei unverändertem Code.</li>
 <li><code>DYNAMODB_LOCAL=1 ./gradlew :server:test</code> aktiviert zusätzlich den Test gegen DynamoDB Local auf <code>127.0.0.1:18088</code>. Starte vorher die temporäre Testdatenbank wie in Abschnitt 1 von <code>docs/server/betrieb.md</code> beschrieben.</li>
 </ul>
 <h3>Aufgaben finden und Fehler eingrenzen</h3>

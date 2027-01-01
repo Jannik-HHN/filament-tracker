@@ -7,11 +7,6 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkInfo
 import androidx.test.core.app.ApplicationProvider
-import androidx.work.ListenableWorker
-import androidx.work.testing.TestListenableWorkerBuilder
-import de.respool.data.ShopClient
-import de.respool.data.ShopVariant
-import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.Assert.*
 import org.junit.Before
@@ -62,7 +57,7 @@ class WifiNetworkPolicyTest {
         assertSame(base, policy.clientForRequest(base))
         settings.setWifiOnly(true)
         assertTrue(NetworkSettings(context).wifiOnly.value)
-        assertThrows(WifiRequiredException::class.java) { ShopClient(clientForRequest = policy::clientForRequest).load("pla-palette") }
+        assertThrows(WifiRequiredException::class.java) { policy.clientForRequest(base) }
         settings.setWifiOnly(false)
         assertFalse(NetworkSettings(context).wifiOnly.value)
         assertSame(base, policy.clientForRequest(base))
@@ -92,22 +87,15 @@ class WifiNetworkPolicyTest {
 
     @Test
     @Config(sdk = [26])
-    fun `Android 8 also rejects mobile before any shop request`() {
+    fun `Android 8 also rejects mobile before a request`() {
         settings.setWifiOnly(true)
         connect(ConnectivityManager.TYPE_MOBILE, NetworkCapabilities.TRANSPORT_CELLULAR)
-        assertThrows(WifiRequiredException::class.java) { ShopClient(clientForRequest = policy::clientForRequest).load("pla-palette") }
+        assertThrows(WifiRequiredException::class.java) { policy.clientForRequest(base) }
     }
 
-    @Test
-    @Config(application = ReSpoolApplication::class)
-    fun `background worker waits without recording a failed or sold-out sample`() {
-        val app = context as ReSpoolApplication
-        app.networkSettings.setWifiOnly(true)
+    @Test fun swatchesRespectWifiOnly() {
+        settings.setWifiOnly(true)
         connect(ConnectivityManager.TYPE_MOBILE, NetworkCapabilities.TRANSPORT_CELLULAR)
-        val variant = ShopVariant("123", "pla-palette", "PLA Palette", "Cyan", true, 20)
-        app.store.select(listOf(variant), setOf(variant.id))
-        val worker = TestListenableWorkerBuilder<StockWorker>(app).build()
-        assertEquals(ListenableWorker.Result.retry(), runBlocking { worker.doWork() })
-        assertTrue(app.store.watches.value.single().samples.isEmpty())
+        assertNull(de.respool.data.SwatchLoader(policy).load("https://store.bblcdn.eu/cyan.png"))
     }
 }

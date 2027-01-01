@@ -52,8 +52,12 @@ class InfraTest(unittest.TestCase):
             package(archive(wif.read_bytes()), wif)
 
     def test_seed(self):
-        models = ROOT / "shared/src/main/kotlin/de/respool/data/ShopModels.kt"
-        self.assertEqual(set(FAMILIES), set(re.findall(r'FilamentFamily\(".*?", "(.*?)"\)', models.read_text())))
+        manual = (ROOT / "docs/server/templates/familien.md").read_text()
+        items = [json.loads(block) for block in re.findall(r"```json\n(.*?)\n```", manual, re.DOTALL)]
+        self.assertEqual(FAMILIES, {
+            row["sk"]["S"]: {"name": row["name"]["S"], "enabled": row["enabled"]["BOOL"]}
+            for row in items
+        })
         self.assertEqual(17, sum(f["enabled"] for f in FAMILIES.values()))
         table = Mock()
         seed(table)
@@ -81,6 +85,8 @@ class InfraTest(unittest.TestCase):
         self.assertEqual("PROVISIONED", resources["Data"]["Properties"]["BillingMode"])
         for role in ["PollRole", "DispatchRole", "ApiRole"]:
             policies = resources[role]["Properties"]["Policies"][0]["PolicyDocument"]["Statement"]
+            if role == "ApiRole":
+                self.assertNotIn("HEAD_INDEX", json.dumps(policies))
             for entry in policies:
                 if "dynamodb:PutItem" in entry["Action"]:
                     self.assertNotIn("FAMILY_CONFIG", json.dumps(entry))

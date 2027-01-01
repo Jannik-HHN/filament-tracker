@@ -8,12 +8,20 @@ plugins {
 
 val appId = "de.respool"
 
-// A local build must not embed Firebase settings from an earlier app registration.
-if (file("src/main/assets/cloud.json").exists()) {
-    check(file("google-services.json").isFile) {
-        "ReSpool cloud builds require app/google-services.json for $appId. See docs/server/manuell.md § 8.1."
-    }
+// JVM tests and lint work in a checkout without deployment configuration.
+if (file("src/main/assets/cloud.json").isFile && file("google-services.json").isFile) {
     apply(plugin = "com.google.gms.google-services")
+} else {
+    val requireServerConfig = tasks.register("requireServerConfig") {
+        doLast {
+            error("ReSpool requires app/src/main/assets/cloud.json and app/google-services.json for de.respool. See docs/server/manuell.md § 13.")
+        }
+    }
+    androidComponents.onVariants { variant ->
+        val suffix = variant.name.replaceFirstChar { it.uppercase() }
+        tasks.matching { it.name == "package$suffix" || it.name == "package${suffix}Bundle" }
+            .configureEach { dependsOn(requireServerConfig) }
+    }
 }
 
 kotlin {
@@ -55,7 +63,6 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.06.01"))
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
@@ -67,5 +74,4 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core:1.7.0")
     testImplementation("androidx.compose.ui:ui-test-junit4")
-    testImplementation("androidx.work:work-testing:2.12.0")
 }

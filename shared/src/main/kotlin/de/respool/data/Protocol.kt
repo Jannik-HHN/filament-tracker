@@ -6,7 +6,7 @@ const val API = "/v1"
 const val ACCESS_HEADER = "x-respool-access"
 
 // Identifiers are strings throughout, including JSON (shop IDs exceed JS integer precision).
-data class Family(val slug: String, val name: String, val enabled: Boolean, val ready: Boolean)
+data class Family(val slug: String, val name: String, val enabled: Boolean)
 data class Catalog(val families: List<Family>)
 data class Variants(val variants: List<ShopVariant>)
 data class Proposal(val slug: String = "")
@@ -26,11 +26,8 @@ data class Selection(
     val operation: String = "",
     val groups: Map<String, TrackingGroup> = emptyMap(),
 )
-// Local labels preserve existing watches when a family has not been approved or measured yet.
-data class LegacyLabel(val product: String, val label: String)
 data class Change(
     val slug: String = "", val id: String = "", val enabled: Boolean? = null,
-    val legacy: LegacyLabel? = null,
 )
 data class Changes(val revision: Long = -1, val operation: String = "", val changes: List<Change> = emptyList(),
     val groupEdit: GroupEdit? = null)

@@ -103,7 +103,7 @@ class ApiHandler : RequestStreamHandler {
 class PollHandler : RequestStreamHandler {
     private val poller by lazy {
         val pause = env("PAUSE_MS").toLong().coerceIn(1000, 10000)
-        Poller(Dynamo(), serverShop()::load, pause = { Thread.sleep(pause) })
+        Poller(Dynamo(), ShopClient()::load, pause = { Thread.sleep(pause) })
     }
 
     override fun handleRequest(input: InputStream, output: OutputStream, context: Context) {

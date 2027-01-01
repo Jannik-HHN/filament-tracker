@@ -1,6 +1,6 @@
 # ReSpool – Aufbau und Datenflüsse
 
-ReSpool beobachtet Filamentvarianten im europäischen Bambu-Lab-Shop. **Lokal** prüft Android die eigene Auswahl. **Im Serverbetrieb** misst AWS jede freigegebene Produktfamilie einmal pro Zeitfenster für alle Konten. Dadurch kann das Smartphone ausgeschaltet sein, während der Server den Verlauf aufzeichnet. Firebase übernimmt die Zustellung zeitlich begrenzter Meldungen. Den Verlauf lädt die App unabhängig davon über die API.
+ReSpool beobachtet Filamentvarianten im europäischen Bambu-Lab-Shop. AWS misst jede freigegebene Produktfamilie einmal pro Zeitfenster für alle Konten. Dadurch kann das Smartphone ausgeschaltet sein, während der Server den Verlauf aufzeichnet. Firebase übernimmt die Zustellung zeitlich begrenzter Meldungen. Den Verlauf lädt die App unabhängig davon über die API.
 
 Diese Übersicht beschreibt den Stand im Repository. Sie umfasst die [manuelle Einrichtung](../server/manuell.md) und die [Bereitstellung per Skript](../server/betrieb.md). Die tatsächliche Konfiguration eines AWS- oder Google-Kontos wurde nicht abgefragt.
 
@@ -18,25 +18,23 @@ Diese Übersicht beschreibt den Stand im Repository. Sie umfasst die [manuelle E
 | Verzeichnis | Verantwortung und Einstiegspunkte |
 |---|---|
 | [app](../../app/src/main/java/de/respool/) | `MainActivity` und `ReSpoolViewModel` verbinden die Compose-Oberfläche mit Auswahl, Gruppen, Diagrammen und Einstellungen. `ReSpoolApplication` stellt Speicher, Netzwerkregeln und Tracking bereit. |
-| [shared](../../shared/src/main/kotlin/de/respool/data/) | `ShopClient` lädt öffentliche Produktseiten. `ShopParser` liest die eingebetteten React-Flight-Daten. `ShopModels.kt` und `Protocol.kt` definieren Modelle und den Datenaustausch zwischen App und Server. |
-| [server](../../server/src/main/kotlin/de/respool/server/) | Drei Java-21-Lambdas nutzen dasselbe Server-JAR mit verschiedenen Einstiegspunkten aus `Handlers.kt`. `Api.kt` bedient die App, `Polling.kt` misst und `Dispatch.kt` versendet. `Database.kt` kapselt DynamoDB. |
+| [shared](../../shared/src/main/kotlin/de/respool/data/) | `ShopUrls` prüft Produktlinks und Adressen für Farbmuster. `ShopModels.kt` und `Protocol.kt` definieren Modelle und den Datenaustausch zwischen App und Server. |
+| [server](../../server/src/main/kotlin/de/respool/server/) | Drei Java-21-Lambdas nutzen dasselbe Server-JAR mit verschiedenen Einstiegspunkten aus `Handlers.kt`. `Api.kt` bedient die App, `Polling.kt` ruft über `ShopClient` die Produktseiten ab und wertet sie mit `ShopParser` aus. `Dispatch.kt` versendet. `Database.kt` kapselt DynamoDB. |
 | [infra](../../infra/) | Python erzeugt das CloudFormation-Template, installiert Funktionen, konfiguriert Zeitpläne und übernimmt die Familienliste aus `families.json`. |
 
-### Lokaler Betrieb
+### Android als Server-Client
 
-Ohne `app/src/main/assets/cloud.json` baut Gradle die lokale Variante. Nach dem Speichern plant `TrackingScheduler` eine sofortige Prüfung und bei aktiver Auswahl periodische Arbeit über WorkManager. Das Standardintervall beträgt 20 Minuten. Android kann die Ausführung verschieben.
-
-`StockWorker` startet die `TrackingEngine`. Sie berücksichtigt aktive Einzelabos und Gruppenmitglieder und bündelt Abrufe je Produktfamilie. `ReSpoolStore` hält Auswahl, Messungen und Gruppen in den SQLite-Tabellen `watches`, `samples` und `tracking_groups`. `StockNotifications` zeigt Meldungen an. Die WLAN-Einstellung gilt für appgesteuerte Abrufe. Browser, externe Links und Push können unabhängig davon Mobilfunk verwenden.
+`ReSpoolStore` hält die synchronisierte Auswahl, Messungen und Gruppen in den SQLite-Tabellen `watches`, `samples` und `tracking_groups`. Bei einem Schemawechsel wird dieser Cache neu aufgebaut. `StockNotifications` zeigt geprüfte Push-Meldungen an. WorkManager übernimmt nur die Geräteanmeldung für Push. Die WLAN-Einstellung gilt für appgesteuerte Abrufe einschließlich der Farbmuster. Browser, externe Links und Push können unabhängig davon Mobilfunk verwenden.
 
 **Interpretation der Messwerte.** Eine positive Menge beschreibt das sichtbare Kauflimit. Bei unbekannter Menge kann eine Variante trotzdem verfügbar sein. Im Serverprotokoll bedeutet `0` ausverkauft, `-1` verfügbar ohne bekannte Menge und `-2` fehlender Messwert. Fehler erzeugen Lücken im Verlauf und erhalten den letzten bestätigten Zustand.
 
-### Wechsel zum Server
+### Anmeldung und Synchronisation
 
-1. Für den Cloud-Build kommen die AWS-Verbindungsdaten aus `cloud.json` und die Firebase-App-Konfiguration aus `app/google-services.json`. Die Android-App hat die ID `de.respool`.
-2. [CloudTracking.login](../../app/src/main/java/de/respool/CloudTracking.kt) lädt nach der Anmeldung den Katalog und die Kontoauswahl. Beim ersten Wechsel ergänzt die App fehlende lokale Abos und Gruppen. Die Messhistorie kommt vom Server.
-3. Sobald die App den Servermodus gespeichert hat, beendet sie lokale Prüfaufträge. Die Firebase-Registrierung liefert eine Installations-ID (FID). Die API verknüpft sie mit der lokalen Installationskennung, einer Sitzungsbindung und dem Aktivierungsstatus.
+1. Für die App kommen die AWS-Verbindungsdaten aus `cloud.json` und die Firebase-App-Konfiguration aus `app/google-services.json`. Die Android-App hat die ID `de.respool`.
+2. [CloudTracking.login](../../app/src/main/java/de/respool/CloudTracking.kt) lädt nach der Anmeldung den Katalog und die Kontoauswahl. Auswahl, Gruppen und Messhistorie stammen ausschließlich vom Server.
+3. Die Firebase-Registrierung liefert eine Installations-ID (FID). Die API verknüpft sie mit der lokalen Installationskennung, einer Sitzungsbindung und dem Aktivierungsstatus.
 4. Im Vordergrund lädt die App Auswahl und Messungen familienweise nach. Aktuelle Daten haben Vorrang vor älteren Seiten. Bis zu 30 Tage stehen zur Verfügung. „Aktualisieren“ liest den Serverstand.
-5. Beim Abmelden löscht die App zuerst die Gerätebindung über die API. Scheitert dies, bleibt die Sitzung erhalten. Nach Erfolg leert sie den lokalen Kontospeicher und bleibt im Servermodus. Abos und gemeinsame Messungen bleiben auf AWS.
+5. Beim Abmelden löscht die App zuerst die Gerätebindung über die API. Scheitert dies, bleibt die Sitzung erhalten. Nach Erfolg leert sie den lokalen Kontospeicher und zeigt die Anmeldung. Abos und gemeinsame Messungen bleiben auf AWS.
 
 ## AWS, Google und IAM
 
@@ -66,7 +64,7 @@ Der Cognito **User Pool** verwaltet eingeladene Konten, Login-Domain und Android
 
 | Route unter `/v1` | Aufgabe |
 |---|---|
-| `GET /catalog`, `GET /catalog/{slug}` | Familienstatus und Varianten einer freigegebenen Familie |
+| `GET /catalog`, `GET /catalog/{slug}` | Familien mit Freigabestatus und Varianten einer freigegebenen Familie |
 | `POST /family-requests` | Familienvorschlag hinterlegen. Die Freigabe erfolgt separat. |
 | `GET /me` | Geprüfte Kontokennung zurückgeben |
 | `GET`, `PUT /me/subscriptions` | Abos und Gruppen lesen bzw. mit Revision ändern |
@@ -82,7 +80,7 @@ Die Tabelle `respool` nutzt `pk` als Partitionsschlüssel und `sk` als Sortiersc
 | Partition | Inhalt bzw. Sortierschlüssel | [API](../server/templates/iam/api.json) | [Poll](../server/templates/iam/poll.json) | [Dispatch](../server/templates/iam/dispatch.json) |
 |---|---|:---:|:---:|:---:|
 | `FAMILY_CONFIG` | Familie und Freigabe | L | L | L |
-| `HEAD_INDEX` | Letztes Zeitfenster und Bereitschaft je Familie | L | LS | – |
+| `HEAD_INDEX` | Letztes Zeitfenster je Familie | – | LS | – |
 | `CATALOG` | Variantenstammdaten je Familie | L | LS | – |
 | `F#*` | Je Familie aktueller Stand `HEAD` und Messblöcke `H#…` | L | LS | L |
 | `RUN` | Reservierung, Abrufpause und Gruppenstatus je Konto | – | LS | – |

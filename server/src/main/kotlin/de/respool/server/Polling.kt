@@ -1,12 +1,10 @@
 package de.respool.server
 
 import de.respool.data.*
-import okhttp3.brotli.BrotliInterceptor
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.util.concurrent.TimeUnit.SECONDS
 
 fun headKey(slug: String) = Key("F#$slug", "HEAD")
 fun catalogKey(slug: String) = Key("CATALOG", slug)
@@ -36,7 +34,7 @@ data class Block(val start: Long, val ids: List<String>, val points: List<Point>
     }
 }
 
-data class FamilyStatus(val slot: Long, val ready: Boolean)
+data class FamilyStatus(val slot: Long)
 data class Outcome(var done: Int = 0, var failed: Int = 0, var skipped: Int = 0,
     var repeatedErrors: Int = 0, var reason: String = "ok")
 
@@ -46,13 +44,6 @@ fun retryDelay(header: String?, now: Long): Long {
         ?: runCatching { ZonedDateTime.parse(header, DateTimeFormatter.RFC_1123_DATE_TIME)
             .toInstant().toEpochMilli() - now }.getOrDefault(0L)
 }
-
-fun serverShop(): ShopClient = ShopClient(ShopClient.defaultClient().newBuilder()
-    .connectTimeout(3, SECONDS).readTimeout(5, SECONDS).callTimeout(8, SECONDS)
-    .retryOnConnectionFailure(false).addInterceptor(BrotliInterceptor)
-    .addInterceptor { chain ->
-        chain.proceed(chain.request().newBuilder().header("User-Agent", "ReSpool/1.0 (personal stock checker)").build())
-    }.build())
 
 class Poller(
     private val db: Database,
@@ -98,7 +89,7 @@ class Poller(
                 result.reason = "deadline"
                 break
             }
-            require(ShopParser.slug(slug) == slug)
+            require(ShopUrls.slug(slug) == slug)
             var error: String? = null
             var stopFor = 0L
             val variants = try {
@@ -208,7 +199,7 @@ class Poller(
             if (catalog?.read<Variants>() != meta) db.commit(put(catalogKey(slug), catalog, meta))
         }
         val index = Key("HEAD_INDEX", slug)
-        val writes = mutableListOf(put(key, row, head), history, put(index, db.get(index), FamilyStatus(slot, values.isNotEmpty())))
+        val writes = mutableListOf(put(key, row, head), history, put(index, db.get(index), FamilyStatus(slot)))
         if (restocks.isNotEmpty()) writes += put(Key("OUT", "$slot#$slug"), null,
             Outbox(slug, slot, at, restocks.map { it.id }), at + INTERVAL_MS)
         db.commit(*writes.toTypedArray())

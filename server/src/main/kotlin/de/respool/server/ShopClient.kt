@@ -1,44 +1,25 @@
-package de.respool.data
+package de.respool.server
 
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
+import de.respool.data.ShopDataException
+import de.respool.data.ShopUrls
+import de.respool.data.ShopVariant
 import okhttp3.OkHttpClient
-import okhttp3.Call
 import okhttp3.Request
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.brotli.BrotliInterceptor
 import java.io.IOException
-import java.util.concurrent.TimeUnit
-
-class ShopDataException(message: String, cause: Throwable? = null) : IOException(message, cause)
+import java.util.concurrent.TimeUnit.SECONDS
 
 object ShopParser {
-    private val SLUG = Regex("[a-z0-9]+(?:-[a-z0-9]+)*")
-    private val LOCALE = Regex("[a-z]{2}(?:-[a-z]{2})?")
     // Scanned on the raw HTML instead of a DOM: Next.js escapes '<' in Flight payloads, so matches
     // cannot cross script boundaries, and this avoids building a tree for 1-2 MB pages on every check.
     private val FLIGHT_PUSH = Regex("""self\.__next_f\.push\((\[1,.*?])\)""", RegexOption.DOT_MATCHES_ALL)
     private val RECORD = Regex("^([0-9a-f]+):([\\[{].*)$")
     private val REFERENCE = Regex("\\$[0-9a-f]+")
     private val NUMERIC_ID = Regex("[0-9]+")
-
-    fun slug(input: String): String {
-        val value = input.trim()
-        if (value.matches(SLUG)) return value
-        val url = value.toHttpUrlOrNull()
-            ?: throw ShopDataException("Bitte einen Produktlink aus dem EU-Shop eingeben.")
-        if (url.scheme != "https" || url.host != "eu.store.bambulab.com" ||
-            url.port != 443 || url.username.isNotEmpty() || url.password.isNotEmpty()
-        ) throw ShopDataException("Nur HTTPS-Produktlinks von eu.store.bambulab.com sind erlaubt.")
-        val path = url.pathSegments
-        val index = path.indexOf("products")
-        if (index !in 0..1 || path.size != index + 2 ||
-            (index == 1 && !path[0].matches(LOCALE)) ||
-            !path.last().matches(SLUG)
-        ) throw ShopDataException("Der Link muss auf eine Produktseite zeigen.")
-        return path.last()
-    }
 
     fun parse(html: String, slug: String): List<ShopVariant> {
         try {
@@ -81,7 +62,7 @@ object ShopParser {
                 // Cosmetic only: a missing or odd color image must never fail the stock check.
                 val colorUrl = properties.firstNotNullOfOrNull { property ->
                     property["colorUrl"]?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
-                        ?.takeIf { isSwatchUrl(it) }
+                        ?.takeIf { ShopUrls.isSwatchUrl(it) }
                 }
                 val available = !soldOut.asBoolean
                 // A present limit wins even when anomalous (e.g. negative when oversold); never fall back to maximum then.
@@ -102,14 +83,6 @@ object ShopParser {
         }
     }
 
-    fun isSwatchUrl(url: String): Boolean {
-        val parsed = url.toHttpUrlOrNull() ?: return false
-        return parsed.scheme == "https" && parsed.port == 443 && parsed.username.isEmpty() &&
-            parsed.password.isEmpty() && (parsed.host == SWATCH_HOST || parsed.host.endsWith(".$SWATCH_HOST"))
-    }
-
-    private const val SWATCH_HOST = "bblcdn.eu"
-
     private fun quantity(sku: JsonObject, key: String): Int? {
         val value = sku[key]?.takeUnless { it.isJsonNull } ?: return null
         return value.asString.toIntOrNull() ?: throw ShopDataException("Ungültige Mengenangabe im Shop.")
@@ -119,63 +92,26 @@ object ShopParser {
 class ShopHttpException(val status: Int, val retryAfter: String?) :
     IOException("EU-Shop antwortet mit HTTP $status.")
 
-class ShopRequestCancelledException : IOException("Netzwerkeinstellung geändert. Bitte erneut laden.")
-
-class ShopClient(
-    private val client: OkHttpClient = defaultClient(),
-    private val clientForRequest: (OkHttpClient) -> OkHttpClient = { it },
-) {
-    private val calls = mutableSetOf<Call>()
-    companion object {
-        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .callTimeout(45, TimeUnit.SECONDS)
-            .followRedirects(false)
-            .build()
-    }
-
-    fun updateNetworkPolicy(update: () -> Unit) {
-        synchronized(calls) {
-            update()
-            calls.forEach { it.cancel() }
-        }
-    }
+class ShopClient {
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(3, SECONDS).readTimeout(5, SECONDS).callTimeout(8, SECONDS)
+        .followRedirects(false).retryOnConnectionFailure(false).addInterceptor(BrotliInterceptor)
+        .build()
 
     fun load(input: String): List<ShopVariant> {
-        val slug = ShopParser.slug(input)
-        val bytes = fetch("https://eu.store.bambulab.com/de/products/$slug?skr=yes", 8L * 1024 * 1024)
-        return ShopParser.parse(String(bytes, Charsets.UTF_8), slug)
-    }
-
-    /** Downloads a color swatch image; restricted to the shop's CDN. */
-    fun download(url: String, maxBytes: Long): ByteArray {
-        if (!ShopParser.isSwatchUrl(url)) throw ShopDataException("Unerwartete Bildadresse.")
-        return fetch(url, maxBytes)
-    }
-
-    private fun fetch(url: String, maxBytes: Long): ByteArray {
+        val slug = ShopUrls.slug(input)
         val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "ReSpool/0.1 (Android; personal stock checker)")
+            .url("https://eu.store.bambulab.com/de/products/$slug?skr=yes")
+            .header("User-Agent", "ReSpool/1.0 (personal stock checker)")
             .header("Cache-Control", "no-cache, no-store")
             .build()
-        val call = synchronized(calls) {
-            clientForRequest(client).newCall(request).also { calls.add(it) }
+        val html = http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw ShopHttpException(response.code, response.header("Retry-After"))
+            val body = response.body ?: throw ShopDataException("Leere Antwort vom EU-Shop.")
+            val source = body.source()
+            if (source.request(8L * 1024 * 1024 + 1)) throw ShopDataException("Shop-Antwort ist unerwartet groß.")
+            source.readUtf8()
         }
-        try {
-            call.execute().use { response ->
-                if (!response.isSuccessful) throw ShopHttpException(response.code, response.header("Retry-After"))
-                val body = response.body ?: throw IOException("Leere Antwort vom EU-Shop.")
-                val source = body.source()
-                if (source.request(maxBytes + 1)) throw IOException("Shop-Antwort ist unerwartet groß.")
-                return source.readByteArray()
-            }
-        } catch (e: IOException) {
-            if (call.isCanceled() && e !is java.io.InterruptedIOException) throw ShopRequestCancelledException()
-            throw e
-        } finally {
-            synchronized(calls) { calls.remove(call) }
-        }
+        return ShopParser.parse(html, slug)
     }
 }

@@ -2,8 +2,12 @@ package de.respool.data
 
 import android.graphics.BitmapFactory
 import android.util.Log
-import java.io.IOException
+import de.respool.WifiNetworkPolicy
 import kotlin.math.sqrt
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 /** Up to four RGB colors sampled from the shop's color image; [smooth] = gradient instead of hard color split. */
 data class Swatch(val colors: List<Int>, val smooth: Boolean = false) {
@@ -48,10 +52,25 @@ data class Swatch(val colors: List<Int>, val smooth: Boolean = false) {
     }
 }
 
-class SwatchLoader(private val shop: ShopClient) {
+class SwatchLoader(private val policy: WifiNetworkPolicy) {
+    private val http = OkHttpClient.Builder().callTimeout(45, TimeUnit.SECONDS).followRedirects(false).build()
+
+    fun cancel() = http.dispatcher.cancelAll()
+
+    private fun download(url: String): ByteArray {
+        if (!ShopUrls.isSwatchUrl(url)) throw IOException("Unerwartete Bildadresse.")
+        val request = Request.Builder().url(url).build()
+        return policy.clientForRequest(http).newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            val source = response.body?.source() ?: throw IOException("Leeres Farbmuster.")
+            if (source.request(MAX_BYTES + 1)) throw IOException("Farbmuster zu groß.")
+            source.readByteArray()
+        }
+    }
+
     /** Returns null on any download or decoding problem; swatches are cosmetic. */
     fun load(url: String): Swatch? = try {
-        decode(shop.download(url, MAX_BYTES))
+        decode(download(url))
     } catch (e: IOException) {
         Log.i("ReSpool", "Farbmuster konnte nicht geladen werden: $url", e)
         null

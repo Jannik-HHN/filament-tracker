@@ -97,7 +97,7 @@ def template():
 
     readers = {
         "Poll": ["FAMILY_CONFIG", "HEAD_INDEX", "USERS", "F#*", "CATALOG", "RUN"],
-        "Api": ["FAMILY_CONFIG", "HEAD_INDEX", "USERS", "F#*", "CATALOG", "DEV#*", "BINDING", "REQUEST"],
+        "Api": ["FAMILY_CONFIG", "USERS", "F#*", "CATALOG", "DEV#*", "BINDING", "REQUEST"],
         "Dispatch": ["FAMILY_CONFIG", "OUT", "USERS", "F#*", "DEV#*", "BINDING"],
     }
     writers = {

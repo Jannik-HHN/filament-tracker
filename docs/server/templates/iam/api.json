@@ -20,7 +20,6 @@
         "ForAllValues:StringLike": {
           "dynamodb:LeadingKeys": [
             "FAMILY_CONFIG",
-            "HEAD_INDEX",
             "USERS",
             "F#*",
             "CATALOG",

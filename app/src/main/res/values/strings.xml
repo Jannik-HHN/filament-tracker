@@ -1,6 +1,4 @@
 <resources>
     <string name="app_name">ReSpool</string>
     <string name="notification_channel">Filament wieder verfügbar</string>
-    <string name="notification_title">%1$s ist verfügbar</string>
-    <string name="notification_body">%1$s. Antippen, um den EU-Shop zu öffnen.</string>
 </resources>

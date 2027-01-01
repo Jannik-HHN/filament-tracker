@@ -632,7 +632,7 @@ app/
 
 ### 13.3 App bauen und installieren
 
-**Beim ersten Wechsel zu ReSpool** installiert Android wegen der neuen App-ID `de.respool` eine separate App. Die bisherige Installation behält ihre Auswahl und Historie. Notiere dir die gewünschten Varianten und wähle sie in ReSpool erneut aus. Pausiere die bisherigen Prüfungen in der alten App, sobald ReSpool zuverlässig läuft. So vermeidest du doppelte Meldungen. Behalte die alte Installation, solange du ihre lokale Historie brauchst.
+**Voraussetzungen** – Die App benötigt beide Konfigurationsdateien und ein eingeladenes Konto. Bei einem Update wird der SQLite-Cache neu angelegt. Ausschließlich auf dem Gerät gespeicherte Abos, Gruppen und Messungen gehen verloren.
 
 1. Nach dem Einfügen der Dateien in Android Studio **Sync Project with Gradle Files** ausführen. Im Gradle-Fenster **Execute Gradle Task → :app:assembleDebug** wählen. Alternativ im Projektstamm bauen.
 
@@ -640,14 +640,14 @@ app/
 ./gradlew :app:assembleDebug
 ```
 
-2. Die neue Datei `app/build/outputs/apk/debug/app-debug.apk` auf das Gerät kopieren, dort öffnen und die Installation bestätigen. Wenn bereits eine lokale Version von ReSpool installiert ist, bestätige das Update. Alternativ bei eingerichtetem USB-Debugging `adb install -r app/build/outputs/apk/debug/app-debug.apk` ausführen. Das zuvor ohne `cloud.json` gebaute APK enthält keine AWS-Anmeldung.
-3. **Bei einer Signaturabweichung anhalten.** Mit dem bisherigen Schlüssel neu bauen. Eine Deinstallation oder das Löschen der App-Daten entfernt die lokale Historie. Bei einem bereits genutzten Gerät kann zuerst ein separates Testgerät sinnvoll sein.
-4. App öffnen → **Erlauben** bei Benachrichtigungen → **Anmelden**. Im Systembrowser die eigene E-Mail und das temporäre Passwort eingeben, ein dauerhaftes Passwort vergeben und zur App zurückkehren.
-5. Bei der ersten erfolgreichen Anmeldung werden fehlende lokale Abos und Pausen aus ReSpool in das Konto übernommen. Vorhandene Serverentscheidungen haben Vorrang. Alte Messungen vor Beginn der Serverhistorie bleiben lokal im 30-Tage-Fenster. Noch nicht freigegebene Familien können als Anfrage unter `REQUEST` erscheinen.
+2. Die Datei `app/build/outputs/apk/debug/app-debug.apk` auf das Gerät kopieren, dort öffnen und die Installation bestätigen. Alternativ bei eingerichtetem USB-Debugging `adb install -r app/build/outputs/apk/debug/app-debug.apk` ausführen.
+3. **Bei einer Signaturabweichung anhalten.** Für ein Update mit dem bisherigen Schlüssel neu bauen.
+4. App öffnen und **Anmelden** wählen. Im Systembrowser die eigene E-Mail und das temporäre Passwort eingeben, ein dauerhaftes Passwort vergeben und zur App zurückkehren.
+5. Benachrichtigungen erlauben. Die App lädt die Auswahl und den Verlauf vom Server. Bei einem neuen Konto ist die Auswahl zunächst leer.
 6. **Server-Tracking**, Zeit des letzten Abgleichs und **Push aktiv** prüfen. Falls nötig die App nach kurzer Wartezeit erneut öffnen und aktualisieren. Die Anzeige bestätigt die Gerätebindung bei ReSpool. Erst eine echte Meldung bestätigt die vollständige Versandkette.
 7. Eine Variante aus einer erfolgreich gemessenen Familie auswählen und speichern. In DynamoDB sollte es nun Einträge unter `USERS`, `DEV#USER_SUB` und `BINDING` geben. `USER_SUB` ist das Attribut `sub` des betreffenden Cognito-Nutzers. Teile keine Geräte-IDs oder Tokens aus der Konsole.
 
-**Folge der Umstellung** · Die App beendet beide lokalen Shop-Prüfaufträge. Ein Abmelden entfernt die Gerätebindung und den lokalen Cache. Die App bleibt im Servermodus und erwartet danach eine erneute Anmeldung. Wenn du die Zeitpläne jetzt ausgeschaltet lässt, bleibt der letzte Stand sichtbar und es kommen keine regelmäßigen Messungen hinzu.
+**Abmelden** entfernt die Gerätebindung und den lokalen Cache. Die Abos bleiben im Konto. Bei ausgeschalteten Zeitplänen bleibt der letzte Serverstand verfügbar, bis die Messungen wieder anlaufen.
 
 ## 14. Start und Abnahme
 
@@ -714,12 +714,12 @@ Für eine vorübergehende Pause genügen die Schritte oben. Bei einer endgültig
 | Einmalcode wird abgewiesen | Den richtigen Eintrag „AWS Root“ oder „AWS ReSpool“ wählen. Automatische Zeiteinstellung auf dem Handy prüfen und einen neuen Code abwarten |
 | IAM-Benutzer sieht das Budget nicht | Aktivierung für die Abrechnung aus 1.4, Zuweisung und Ablaufzeit der Richtlinie `ReSpoolSetupIAM` kontrollieren |
 | Beim Erstellen einer Funktion fehlt die Rolle | Unter IAM den konkreten Rollennamen und die Vertrauensrichtlinie für Lambda kontrollieren. Bei `iam:PassRole` die passende Rolle für genau diesen Dienst wählen |
-| Keine Schaltfläche „Anmelden“ | `app/src/main/assets/cloud.json` im richtigen Projekt, gültiges JSON, APK nach Einfügen neu gebaut und installiert |
+| Build meldet fehlende Serverkonfiguration | `app/src/main/assets/cloud.json` und die Firebase-Datei im App-Modul prüfen. Gradle synchronisieren und neu bauen |
 | Browser meldet `redirect_mismatch` | Callback `de.respool://callback` exakt im richtigen App-Client, ohne abschließenden Schrägstrich, richtige Login-Domain |
 | Login-Seite fehlt oder bietet Registrierung an | Domain, zugewiesener Managed-Login-Stil, Selbstregistrierung und App-Client prüfen |
 | Login erfolgreich, danach 401 | `ISSUER` mit originaler Pool-URL, `CLIENT_ID` und Uhrzeit prüfen. Neu anmelden. Keine Tokens in öffentliche Debugger kopieren |
 | 403 in der App bei allen Aufrufen | Identity-Pool-Anbieter, `phone`-Rolle, `aud`, beide Lambda-Rechte und `API_URL` prüfen. Im unsignierten Browser ist 403 erwartet |
-| 403 nur bei einer Familie | In `FAMILY_CONFIG` die Freigabe kontrollieren. Ein inaktives Abo kann auch nach Import vorhanden sein |
+| 403 nur bei einer Familie | In `FAMILY_CONFIG` die Freigabe kontrollieren. Bei Bedarf die Freigabe über die App anfragen |
 | 409 bei einer Änderung | Abgleich ausführen und erneut versuchen. Bei Kontowechsel die alte Gerätebindung über die bisherige Anmeldung lösen |
 | Keine Varianten oder 503 | Erfolgreiche Messung der betreffenden Familie, `CATALOG` und `HEAD_INDEX` kontrollieren |
 | `ClassNotFoundException` | Handler samt Großschreibung, Java 21 und ZIP-Wurzel `lib/server.jar` prüfen |

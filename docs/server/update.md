@@ -1,6 +1,6 @@
 # ReSpool aktualisieren · Server und Android
 
-Für bestehende Installationen in Frankfurt mit der App-ID `de.respool`. Aktualisiere zuerst die drei Lambda-Funktionen gemeinsam und anschließend die App. Die Hinweise zu Gruppenalarmen beziehen sich auf Version 0.4.0.
+Für bestehende Installationen in Frankfurt mit der App-ID `de.respool`. Aktualisiere zuerst die drei Lambda-Funktionen gemeinsam und anschließend die App. Die App benötigt ein Konto und verwendet ausschließlich die Serverauswahl.
 
 ## Update vorbereiten
 
@@ -30,14 +30,16 @@ Bei CloudFormation folge dem [Skriptweg](betrieb.md) mit `stop`, `deploy` und na
 
 4. Teste in der Lambda-Konsole die API mit `{"headers":{}}`. Erwartet wird `statusCode` 401. Aktiviere im Scheduler zuerst den Versand, danach die Prüfung. Aktiviere die vorher abgeschalteten Alarmaktionen wieder. Kontrolliere beim nächsten Zehn-Minuten-Takt die Poll-Ausgabe in CloudWatch. Bei störungsfreiem Betrieb stehen dort `failed=0`, `skipped=0` und `reason="ok"`.
 
-Beim Update auf Gruppenalarme in 0.4.0 bleiben DynamoDB, Cognito, Firebase, IAM-Rollen und Endpunkte bestehen. Für dieses Update ist keine manuelle Datenmigration nötig.
+Die bestehenden Konten, Abos und Messreihen auf dem Server bleiben erhalten. Für die Umstellung ist keine manuelle Datenmigration nötig. Die API liest für den Katalog nur noch `FAMILY_CONFIG`. Nach dem Update der API kannst du bei manueller Einrichtung die [API-Richtlinie](templates/iam/api.json) mit deiner Konto-ID übernehmen. Der Prüfer benötigt weiterhin Zugriff auf `HEAD_INDEX`.
 
 ## 2. Android aktualisieren
 
-Für den Serverbetrieb prüfe vor dem Build `app/google-services.json` und `app/src/main/assets/cloud.json` wie in [Abschnitt 13 der manuellen Anleitung](manuell.md). Baue die Debug-APK mit `./gradlew :app:assembleDebug`.
+**Beim Update wird der Android-Cache neu angelegt.** Rein lokale Abos, Gruppen und Messwerte gehen verloren. Nach dem Abgleich stehen die auf dem Server gespeicherten Daten wieder zur Verfügung.
 
-1. Installiere `app/build/outputs/apk/debug/app-debug.apk` über die bestehende ReSpool-App. Mit ADB geht das per `adb install -r app/build/outputs/apk/debug/app-debug.apk`. Bei einem Signaturkonflikt die App installiert lassen und mit dem ursprünglichen Schlüssel neu bauen. Eine Deinstallation oder ein Downgrade auf die ältere Datenbankversion kann den lokalen Verlauf löschen.
-2. Öffne die App und prüfe **Server-Tracking**, den letzten Abgleich und **Push aktiv**. Erlaube Benachrichtigungen. Öffne die App nach Gruppenänderungen auf weiteren Geräten einmal für den Abgleich.
+Prüfe vor dem Build `app/google-services.json` und `app/src/main/assets/cloud.json` wie in [Abschnitt 13 der manuellen Anleitung](manuell.md). Baue die Debug-APK mit `./gradlew :app:assembleDebug`.
+
+1. Installiere `app/build/outputs/apk/debug/app-debug.apk` über die bestehende ReSpool-App. Mit ADB geht das per `adb install -r app/build/outputs/apk/debug/app-debug.apk`. Bei einem Signaturkonflikt die App installiert lassen und mit dem ursprünglichen Schlüssel neu bauen.
+2. Öffne die App, melde dich bei Bedarf an und prüfe **Server-Tracking**, den letzten Abgleich und **Push aktiv**. Erlaube Benachrichtigungen. Öffne die App nach Gruppenänderungen auf weiteren Geräten einmal für den Abgleich.
 3. Speichere über **Filament** zunächst die Varianten aus PLA Matte und danach die aus PLA Palette. Öffne **Gruppen → Gruppe erstellen**. Gib einen Namen ein, wähle mindestens zwei Varianten, lass **Einzelalarme für diese Auswahl ausschalten** aktiviert und speichere. Unter **Einzeltracking** steht nun **Nur Gruppe**. Die Einzelalarme bleiben auch nach dem Löschen der Gruppe aus.
 
 Die erste Prüfung nach dem Speichern oder Fortsetzen bleibt still. Ist mindestens eine Variante ausverkauft, meldet sich die Gruppe, sobald alle in derselben Prüfrunde verfügbar sind. Fehlende Messwerte lösen keinen Alarm aus. Bei unveränderter Verfügbarkeit kommt keine weitere Meldung. Die Shop-Abfragen erfolgen nacheinander. Der Bestand kann sich bis zum Kauf ändern.

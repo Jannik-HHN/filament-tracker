@@ -16,17 +16,14 @@ class Api(private val db: Database, private val now: () -> Long = System::curren
         checkInput(body.length <= 64 * 1024 && path.length <= 180)
         val route = "$method $path"
         return when {
-            route == "GET $API/catalog" -> {
-                val ready = db.list("HEAD_INDEX").filter { it.read<FamilyStatus>().ready }.map { it.key.sk }.toSet()
-                Catalog(db.configs().map { Family(it.slug, it.name, it.enabled, it.enabled && it.slug in ready) })
-            }
+            route == "GET $API/catalog" -> Catalog(db.configs())
             route.startsWith("GET $API/catalog/") -> {
                 val slug = path.substringAfter("/catalog/")
                 if (db.configs().none { it.slug == slug && it.enabled }) throw Rejected(403)
                 variants(slug)
             }
             route == "POST $API/family-requests" -> {
-                val slug = ShopParser.slug(decode<Proposal>(body).slug)
+                val slug = ShopUrls.slug(decode<Proposal>(body).slug)
                 checkInput(slug.length <= 100)
                 val key = Key("REQUEST", slug)
                 if (db.get(key) == null) db.commit(put(key, null, Proposal(slug), now() + 30 * DAY_MS))
@@ -73,28 +70,16 @@ class Api(private val db: Database, private val now: () -> Long = System::curren
         val active = configs.filter { it.enabled }.map { it.slug }.toSet()
         checkInput(request.changes.map { it.id }.distinct().size == request.changes.size)
         request.changes.groupBy { it.slug }.forEach { (slug, batch) ->
-            val metadata by lazy { db.get(catalogKey(slug))?.read<Variants>()?.variants.orEmpty().associateBy { it.id } }
             val catalog by lazy { variants(slug).variants.associateBy { it.id } }
             batch.forEach { change ->
-                checkInput(slug.length <= 100 && ShopParser.slug(slug) == slug &&
+                checkInput(slug.length <= 100 && ShopUrls.slug(slug) == slug &&
                     change.id.matches(Regex("[0-9]{1,40}")))
                 val old = watches[change.id]
-                val legacy = change.legacy
                 checkInput(old == null || old.slug == slug)
                 when {
                     change.enabled == null -> watches.remove(change.id)
                     old?.enabled == change.enabled -> Unit
                     old != null && change.enabled == false -> watches[change.id] = old.copy(enabled = false)
-                    old == null && legacy != null -> {
-                        // Never let an import grant a family permission to poll the shop.
-                        checkInput(legacy.product.length in 1..160 && legacy.label.length in 1..320)
-                        val key = Key("REQUEST", slug)
-                        if (slug !in active && db.get(key) == null)
-                            db.commit(put(key, null, Proposal(slug), now() + 30 * DAY_MS))
-                        val v = metadata[change.id]
-                        watches[change.id] = Subscription(slug, change.id, v?.product ?: legacy.product,
-                            v?.label ?: legacy.label, change.enabled == true, now(), v?.colorUrl)
-                    }
                     else -> {
                         if (slug !in active) throw Rejected(403)
                         val v = catalog[change.id] ?: throw Rejected(400)

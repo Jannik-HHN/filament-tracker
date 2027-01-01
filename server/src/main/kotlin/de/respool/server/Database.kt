@@ -1,6 +1,7 @@
 package de.respool.server
 
 import com.google.gson.Gson
+import de.respool.data.Family
 import software.amazon.awssdk.core.SdkBytes
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient
@@ -29,9 +30,8 @@ fun put(key: Key, previous: Row?, value: Any, expiresMs: Long? = null) =
 fun remove(row: Row) = Write(row.key, row.version, null)
 
 class Conflict : RuntimeException()
-data class Config(val slug: String, val name: String, val enabled: Boolean)
 interface Database {
-    fun configs(): List<Config>
+    fun configs(): List<Family>
     fun get(key: Key): Row?
     fun list(pk: String, from: String = "!", to: String = "~"): List<Row>
     fun commit(vararg writes: Write)
@@ -63,7 +63,7 @@ class Dynamo(
     }.items()
 
     override fun configs() = query("FAMILY_CONFIG", "!", "~").map {
-        Config(it.getValue("sk").s(), it.getValue("name").s(), it["enabled"]?.bool() == true)
+        Family(it.getValue("sk").s(), it.getValue("name").s(), it["enabled"]?.bool() == true)
     }
 
     override fun list(pk: String, from: String, to: String) = query(pk, from, to).map(::row)

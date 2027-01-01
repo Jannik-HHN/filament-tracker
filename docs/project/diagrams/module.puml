@@ -10,8 +10,6 @@ skinparam ArrowColor #415972
 title ReSpool  |  Komponenten und Abhängigkeiten
 rectangle ":app · Android" {
   rectangle "Compose\nMainActivity + ReSpoolViewModel" as ui
-  rectangle "WorkManager\nStockWorker" as worker
-  rectangle "TrackingEngine" as local
   rectangle "ReSpoolStore\nSQLite" as sql
   rectangle "RestockService\nRegistrationWorker" as push
   rectangle "CloudTracking" as cloud
@@ -21,17 +19,13 @@ rectangle ":app · Android" {
 rectangle ":server · AWS Lambda" {
   rectangle "ApiHandler\nApi" as api #D6F5E9
   rectangle "PollHandler\nPoller" as poll #D6F5E9
+  rectangle "ShopClient + ShopParser" as shop #D6F5E9
   rectangle "DispatchHandler\nDispatcher + Fcm" as send #D6F5E9
   rectangle "Database\nDynamo" as db #D6F5E9
 }
-rectangle ":shared · Kotlin/JVM\nShopClient, ShopParser, Modelle, Protocol" as lib #FFF0D6
+rectangle ":shared · Kotlin/JVM\nShopUrls, Modelle, Protocol" as lib #FFF0D6
 ui --> sql
 ui --> cloud
-ui --> worker : plant lokal
-worker --> local
-local --> sql
-local --> alerts
-local --> lib
 push --> cloud
 cloud --> sql
 cloud --> alerts
@@ -43,5 +37,7 @@ poll --> db
 send --> db
 api --> lib
 poll --> lib
+poll --> shop
+shop --> lib
 send --> lib
 @enduml

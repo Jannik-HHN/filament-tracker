@@ -104,7 +104,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import de.respool.data.FilamentFamily
 import de.respool.data.INTERVAL_MS
 import kotlinx.coroutines.delay
 import androidx.lifecycle.LifecycleEventObserver
@@ -112,7 +111,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import de.respool.data.QUICK_FILAMENTS
 import de.respool.data.ShopVariant
 import de.respool.data.Swatch
 import de.respool.data.Watch
@@ -176,11 +174,9 @@ private fun ReSpoolScreen(startGroups: Boolean) {
     var showGroups by rememberSaveable { mutableStateOf(startGroups) }
     var editor by remember { mutableStateOf<String?>(null) }
     val signedIn by model.cloud.signedIn.collectAsStateWithLifecycle()
-    val localChecking by model.checking.collectAsStateWithLifecycle()
     val syncing by model.cloud.checking.collectAsStateWithLifecycle()
     val busy by model.busy.collectAsStateWithLifecycle()
-    val checking = localChecking || syncing || busy
-    val locked = model.cloud.serverMode && !signedIn
+    val checking = syncing || busy
     val currentContext = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle, signedIn, currentContext) {
@@ -202,9 +198,6 @@ private fun ReSpoolScreen(startGroups: Boolean) {
     val error by model.error.collectAsStateWithLifecycle()
     val wifiOnly by model.wifiOnly.collectAsStateWithLifecycle()
     val savingNetwork by model.savingNetwork.collectAsStateWithLifecycle()
-    val localInterval by model.intervalMinutes.collectAsStateWithLifecycle()
-    val intervalMinutes = if (signedIn) 10 else localInterval
-    val savingInterval by model.savingInterval.collectAsStateWithLifecycle()
     val themeMode by application.themeSettings.mode.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf(false) }
     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -212,7 +205,6 @@ private fun ReSpoolScreen(startGroups: Boolean) {
         if (watches.none { it.id == expandedId }) expandedId = null
     }
     var deleting by remember { mutableStateOf<Watch?>(null) }
-    var queued by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var linkError by remember { mutableStateOf<String?>(null) }
     val openLink: (String) -> Unit = { url ->
@@ -222,7 +214,6 @@ private fun ReSpoolScreen(startGroups: Boolean) {
             linkError = "Kein Browser installiert. Bitte einen Browser zum Öffnen des Shops installieren."
         }
     }
-    LaunchedEffect(checking) { if (checking) queued = false }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     val listState = rememberLazyListState()
     val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
@@ -240,29 +231,25 @@ private fun ReSpoolScreen(startGroups: Boolean) {
                         Column {
                             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
                             Text(when {
-                                signedIn -> if (syncing) "Verlauf wird aktualisiert …" else "EU-Shop · Server alle 10 Min"
-                                locked -> "Bitte anmelden"
-                                checking -> "EU-Shop wird geprüft …"
-                                queued -> if (wifiOnly) "Prüfung eingeplant · wartet ggf. auf WLAN"
-                                    else "Prüfung eingeplant · wartet ggf. auf Internet"
-                                else -> "Bambu Lab · EU-Shop"
+                                !signedIn -> "Bitte anmelden"
+                                syncing -> "Verlauf wird aktualisiert …"
+                                else -> "EU-Shop · Server alle 10 Min"
                             }, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     },
                     actions = {
-                        if (chartOpen && !locked && !busy) {
+                        if (chartOpen && signedIn && !busy) {
                             IconButton(onClick = { adding = true }) {
                                 Icon(painterResource(R.drawable.ic_add), contentDescription = "Filament hinzufügen")
                             }
                         }
                         if (checking) {
                             CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.5.dp)
-                        } else {
-                            IconButton(enabled = !queued && !locked && (signedIn || watches.any { it.enabled } || groups.any { it.enabled }), onClick = {
-                                model.refresh()
-                                queued = !signedIn
-                            }) { Icon(painterResource(R.drawable.ic_refresh), contentDescription = if (signedIn) "Aktualisieren" else "Jetzt prüfen") }
+                        } else if (signedIn) {
+                            IconButton(onClick = model::refresh) {
+                                Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Aktualisieren")
+                            }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -273,7 +260,7 @@ private fun ReSpoolScreen(startGroups: Boolean) {
             }
         },
         floatingActionButton = {
-            if (!locked && !busy && !chartOpen) ExtendedFloatingActionButton(
+            if (signedIn && !busy && !chartOpen) ExtendedFloatingActionButton(
                 onClick = { adding = true }, expanded = fabExpanded,
                 modifier = Modifier.semantics { contentDescription = "Filament hinzufügen" },
                 icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },
@@ -291,7 +278,7 @@ private fun ReSpoolScreen(startGroups: Boolean) {
         ) {
             // Always present: LazyColumn anchors on the first visible key, so inserting it later would hide it.
             item(key = "overview") {
-                if (!locked) Column {
+                if (signedIn) Column {
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         listOf("Einzeltracking", "Gruppen").forEachIndexed { index, title ->
                             SegmentedButton(selected = showGroups == (index == 1), onClick = { showGroups = index == 1 },
@@ -301,14 +288,15 @@ private fun ReSpoolScreen(startGroups: Boolean) {
                     if (!showGroups && watches.isNotEmpty()) Overview(watches)
                 }
             }
-            if (model.cloud.client != null) item(key = "account") { AccountCard(model, signedIn, busy) }
+            item(key = "account") { AccountCard(model, signedIn, busy) }
             item(key = "settings") {
-                SettingsCard(signedIn || locked, intervalMinutes, wifiOnly, savingInterval, savingNetwork, themeMode,
-                    onInterval = model::setIntervalMinutes, onWifiOnly = model::setWifiOnly,
+                SettingsCard(wifiOnly, savingNetwork, themeMode,
+                    onWifiOnly = model::setWifiOnly,
                     onThemeMode = application.themeSettings::setMode)
             }
+            if (!signedIn) return@LazyColumn
             item(key = "notifications") { NotificationNotice(onGranted = { model.refresh() }) }
-            if (showGroups && !locked) {
+            if (showGroups) {
                 item {
                     Column {
                         if (groups.isEmpty()) Text("Füge zuerst deine Varianten über „Filament“ hinzu. Kombiniere dann mindestens zwei davon zu einer Gruppe, auch aus verschiedenen Produktreihen.")
@@ -319,13 +307,13 @@ private fun ReSpoolScreen(startGroups: Boolean) {
                     GroupCard(group, watches, model, { editor = group.id }, openLink)
                 }
             } else {
-                if (!locked && watches.isEmpty()) item(key = "empty") { EmptyState(onAdd = { adding = true }) }
+                if (watches.isEmpty()) item(key = "empty") { EmptyState(onAdd = { adding = true }) }
                 watches.groupBy { it.product }.forEach { (product, group) ->
                     item(key = "header-$product") { SectionHeader(product, group) }
                     items(group, key = { it.id }) { watch ->
-                        WatchCard(watch, intervalMinutes, inActiveGroup = watch.id in activeMembers, expanded = expandedId == watch.id,
+                        WatchCard(watch, inActiveGroup = watch.id in activeMembers, expanded = expandedId == watch.id,
                             onCardClick = { expandedId = if (expandedId == watch.id) null else watch.id },
-                            onExpanded = { if (signedIn) model.showHistory(watch.id, it) },
+                            onExpanded = { model.showHistory(watch.id, it) },
                             onToggle = { model.toggle(watch, it) },
                             onRemove = { deleting = watch }, onShop = { openLink(watch.shopUrl) })
                     }
@@ -333,18 +321,17 @@ private fun ReSpoolScreen(startGroups: Boolean) {
             }
         }
     }
-    if (!locked) editor?.let { id ->
+    if (signedIn) editor?.let { id ->
         GroupEditor(groups.find { it.id == id }, watches, model) { editor = null }
     }
-    if (adding && !locked) Picker(model, watches, onDismiss = { adding = false })
-    deleting?.let { watch ->
+    if (adding && signedIn) Picker(model, watches, onDismiss = { adding = false })
+    if (signedIn) deleting?.let { watch ->
         AlertDialog(
             onDismissRequest = { deleting = null },
             icon = { ColorSwatch(watch.swatch, size = 36.dp) },
             title = { Text("Filament entfernen?") },
-            text = { Text("${watch.product} · ${parseLabel(watch.label).color}\n\nAuch der lokale Verlauf wird " +
-                if (signedIn) "gelöscht. Die gemeinsame Shop-Historie bleibt auf dem Server."
-                else "gelöscht. Zum Behalten des Verlaufs stattdessen das Tracking pausieren.") },
+            text = { Text("${watch.product} · ${parseLabel(watch.label).color}\n\nDer lokale Verlauf wird gelöscht. " +
+                "Die gemeinsame Shop-Historie bleibt auf dem Server.") },
             confirmButton = {
                 TextButton(onClick = { model.remove(watch); deleting = null },
                     colors = ButtonDefaults.textButtonColors(contentColor = scheme.error)) { Text("Entfernen") }
@@ -391,8 +378,8 @@ private fun StatTile(value: String, label: String, color: Color, modifier: Modif
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsCard(
-    server: Boolean, intervalMinutes: Int, wifiOnly: Boolean, savingInterval: Boolean, savingNetwork: Boolean, themeMode: ThemeMode,
-    onInterval: (Int) -> Unit, onWifiOnly: (Boolean) -> Unit, onThemeMode: (ThemeMode) -> Unit,
+    wifiOnly: Boolean, savingNetwork: Boolean, themeMode: ThemeMode,
+    onWifiOnly: (Boolean) -> Unit, onThemeMode: (ThemeMode) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     val rotation by animateFloatAsState(if (open) 180f else 0f, label = "settings-arrow")
@@ -405,7 +392,7 @@ private fun SettingsCard(
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text("Einstellungen", style = MaterialTheme.typography.titleSmall)
-                Text("${intervalSummary(intervalMinutes)} · ${if (wifiOnly) "nur WLAN" else "WLAN + mobil"}",
+                Text(if (wifiOnly) "Nur WLAN" else "WLAN + mobil",
                     style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
             }
             Icon(painterResource(R.drawable.ic_expand_more), modifier = Modifier.rotate(rotation),
@@ -415,26 +402,10 @@ private fun SettingsCard(
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 HorizontalDivider(color = scheme.outlineVariant)
-                if (!server) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Prüfintervall", style = MaterialTheme.typography.labelLarge)
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        ScheduleSettings.OPTIONS.forEachIndexed { index, minutes ->
-                            SegmentedButton(
-                                selected = intervalMinutes == minutes, enabled = !savingInterval,
-                                onClick = { onInterval(minutes) }, icon = {}, colors = segmentColors(),
-                                shape = SegmentedButtonDefaults.itemShape(index, ScheduleSettings.OPTIONS.size),
-                            ) { Text(intervalLabel(minutes), maxLines = 1) }
-                        }
-                    }
-                    Text("Längere Intervalle sparen Akku und Daten, melden Restocks aber später.",
-                        style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Nur WLAN", style = MaterialTheme.typography.labelLarge)
-                        Text(if (server) "Gilt für Datenabgleich und Farbmuster. Push kann auch mobil eintreffen."
-                            else if (wifiOnly) "Ohne WLAN warten alle Abfragen. VPN wird nicht verwendet."
-                            else "Prüfungen und Variantenliste auch über mobile Daten.",
+                        Text("Gilt für Datenabgleich und Farbmuster. Push kann auch mobil eintreffen.",
                             style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.width(12.dp))
@@ -453,8 +424,7 @@ private fun SettingsCard(
                         }
                     }
                 }
-                Text(if (server) "Der Server prüft freigegebene Familien alle zehn Minuten."
-                    else "Android kann Prüfungen im Standby verzögern. Auswahl und Verlauf bleiben lokal auf diesem Gerät.",
+                Text("Der Server prüft freigegebene Familien alle zehn Minuten.",
                     style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
             }
         }
@@ -543,11 +513,11 @@ private fun SectionHeader(product: String, group: List<Watch>) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WatchCard(
-    watch: Watch, intervalMinutes: Int, inActiveGroup: Boolean, expanded: Boolean, onCardClick: () -> Unit,
+    watch: Watch, inActiveGroup: Boolean, expanded: Boolean, onCardClick: () -> Unit,
     onExpanded: (Boolean) -> Unit,
     onToggle: (Boolean) -> Unit, onRemove: () -> Unit, onShop: () -> Unit,
 ) {
-    if (watch.through != null) DisposableEffect(watch.id, expanded) {
+    DisposableEffect(watch.id, expanded) {
         if (expanded) onExpanded(true)
         onDispose { if (expanded) onExpanded(false) }
     }
@@ -573,14 +543,14 @@ private fun WatchCard(
             Spacer(Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 StatusPill(state, text = if (inActiveGroup && !watch.enabled && watch.adminEnabled) "Nur Gruppe" else state.label)
-                val stale = watch.through != null && (watch.lastSuccess == null ||
-                    System.currentTimeMillis() - watch.lastSuccess > 2 * INTERVAL_MS)
+                val stale = watch.lastSuccess == null ||
+                    System.currentTimeMillis() - watch.lastSuccess > 2 * INTERVAL_MS
                 when {
                     !watch.adminEnabled -> Text("Vom Admin deaktiviert",
                         style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                     stale -> Text("Daten veraltet", style = MaterialTheme.typography.labelSmall, color = scheme.error)
                     state == StockState.SOLD_OUT -> {
-                        val since = remember(watch, intervalMinutes) { watch.soldOutSince(intervalMinutes) }
+                        val since = watch.soldOutSince
                         if (since != null) Text("seit ${formatTime(since)}",
                             style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                     }
@@ -595,9 +565,7 @@ private fun WatchCard(
             Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 HorizontalDivider(color = scheme.outlineVariant)
-                val updated = if (watch.through != null) watch.lastSuccess
-                    else watch.samples.lastOrNull { it.available != null }?.time
-                updated?.let {
+                watch.lastSuccess?.let {
                     Text("Zuletzt aktualisiert am ${formatTime(it)} Uhr",
                         style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                 }
@@ -611,14 +579,14 @@ private fun WatchCard(
                         }
                     }
                 }
-                HistoryChart(watch.samples, hours, intervalMinutes)
+                HistoryChart(watch.samples, hours)
                 latest?.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.error) }
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(scheme.surfaceContainerHigh)
                     .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Einzeltracking", style = MaterialTheme.typography.labelLarge)
-                        Text(if (watch.enabled) "Aktiv · ${intervalSummary(intervalMinutes).replaceFirstChar { it.lowercase() }}"
+                        Text(if (watch.enabled) "Aktiv · alle 10 Min"
                             else if (inActiveGroup) "Einzelalarm aus · Gruppenprüfung aktiv"
                             else "Pausiert · Verlauf bleibt erhalten",
                             style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
@@ -651,10 +619,9 @@ private fun Picker(model: ReSpoolViewModel, watches: List<Watch>, onDismiss: () 
     val variants by model.variants.collectAsStateWithLifecycle()
     val availableFamilies by model.cloud.families.collectAsStateWithLifecycle()
     val proposal by model.proposal.collectAsStateWithLifecycle()
-    val groups = if (!model.cloud.serverMode) QUICK_FILAMENTS else availableFamilies.groupBy {
+    val groups = availableFamilies.groupBy {
         if (!it.enabled) "Weitere Familien" else it.name.substringBefore(' ')
-    }.map { (name, group) -> name to group.map { FilamentFamily(it.name, it.slug) } }
-        .sortedBy { it.first == "Weitere Familien" }
+    }.toList().sortedBy { it.first == "Weitere Familien" }
     val loading by model.loading.collectAsStateWithLifecycle()
     val swatches by model.swatches.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("pla-palette") }
@@ -725,7 +692,7 @@ private fun Picker(model: ReSpoolViewModel, watches: List<Watch>, onDismiss: () 
                         Row(inset.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(12.dp))
-                            Text("Aktuelle Shop-Daten werden geladen …", style = MaterialTheme.typography.bodyMedium)
+                            Text("Varianten werden vom Server geladen …", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                     if (variants.isNotEmpty()) {
@@ -819,15 +786,6 @@ private fun segmentColors() = SegmentedButtonDefaults.colors(
     inactiveContainerColor = Color.Transparent,
 )
 
-private fun intervalLabel(minutes: Int): String =
-    if (minutes % 60 == 0) "${minutes / 60} Std" else "$minutes Min"
-
-private fun intervalSummary(minutes: Int): String = when {
-    minutes == 60 -> "Stündlich"
-    minutes % 60 == 0 -> "Alle ${minutes / 60} Std"
-    else -> "Alle $minutes Min"
-}
-
 @Composable
 private fun AccountCard(model: ReSpoolViewModel, signedIn: Boolean, busy: Boolean) {
     val sync by model.cloud.lastSync.collectAsStateWithLifecycle()
@@ -842,14 +800,14 @@ private fun AccountCard(model: ReSpoolViewModel, signedIn: Boolean, busy: Boolea
             Text(if (signedIn) "Server-Tracking" else "Tracking ohne aktives Handy",
                 style = MaterialTheme.typography.titleMedium)
             Text(when {
-                !signedIn -> "Beim Anmelden werden Auswahl und Pausen ins Konto übernommen. Die bisherige Historie bleibt lokal."
+                !signedIn -> "Melde dich an, um Filamente auszuwählen und deine Benachrichtigungen zu verwalten."
                 pending.isNotEmpty() -> "Lokal stummgeschaltet · Pause wird beim nächsten Abgleich übertragen."
                 sync == 0L -> "Erster Datenabgleich läuft …"
                 else -> "Synchronisiert ${relativeTime(sync)} · " + if (push) "Push aktiv" else "Push noch nicht aktiv"
             }, style = MaterialTheme.typography.bodySmall)
             Row {
                 TextButton(enabled = !busy, onClick = {
-                    try { login.launch(model.cloud.client!!.login()) }
+                    try { login.launch(model.cloud.loginIntent()) }
                     catch (_: ActivityNotFoundException) {
                         android.widget.Toast.makeText(context, "Browser für Anmeldung fehlt.", android.widget.Toast.LENGTH_LONG).show()
                     }

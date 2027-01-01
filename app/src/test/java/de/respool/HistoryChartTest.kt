@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.unit.dp
+import de.respool.data.INTERVAL_MS
 import de.respool.data.Sample
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -33,8 +34,8 @@ class HistoryChartTest {
 
     @Test fun pinchChangesOnlyQuantityScaleAndKeepsOriginalReadout() {
         val now = System.currentTimeMillis()
-        val samples = listOf(Sample(now - 6 * 3_600_000L, true, 1000), Sample(now - 3_600_000L, true, 150))
-        compose.setContent { ReSpoolTheme { HistoryChart(samples, 8, 60) } }
+        val samples = listOf(Sample(now - 6 * 3_600_000L, true, 1000, slot = now - 6 * 3_600_000L), Sample(now - 3_600_000L, true, 150, slot = now - 3_600_000L))
+        compose.setContent { ReSpoolTheme { HistoryChart(samples, 8) } }
         val chart = compose.onNodeWithContentDescription("Mengenverlauf", substring = true)
         compose.onNodeWithText("1000").assertIsDisplayed()
         chart.performTouchInput {
@@ -56,8 +57,10 @@ class HistoryChartTest {
 
     @Test fun soldOutLineMatchesDotsUntilRestock() {
         val now = System.currentTimeMillis()
-        val samples = listOf(0, 0, 0, 10, 10).mapIndexed { index, quantity ->
-            Sample(now - (420 - index * 90) * 60_000L, quantity > 0, quantity)
+        val samples = (0..36).map { index ->
+            val time = now - (42 - index) * INTERVAL_MS
+            val quantity = if (index < 27) 0 else 10
+            Sample(time, quantity > 0, quantity, slot = time)
         }
         lateinit var view: View
         var soldOut = Color.Unspecified
@@ -65,7 +68,7 @@ class HistoryChartTest {
             ReSpoolTheme(dark = false) {
                 view = LocalView.current
                 soldOut = LocalReSpoolColors.current.onSoldOut
-                HistoryChart(samples, 8, 60)
+                HistoryChart(samples, 8)
             }
         }
         val chart = compose.onNodeWithContentDescription("Mengenverlauf", substring = true)

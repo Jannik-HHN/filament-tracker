@@ -18,11 +18,11 @@ ReSpool/
 │   ├── src/test/java/de/respool/  Android- und Robolectric-Tests
 │   └── google-services.json       Lokale Firebase-Konfiguration
 ├── shared/src/
-│   ├── main/kotlin/de/respool/data/    Shop und Datenprotokoll
-│   └── test/kotlin/de/respool/data/    Parser-Tests
+│   ├── main/kotlin/de/respool/data/    Shop-Links und Datenprotokoll
+│   └── test/kotlin/de/respool/data/    URL-Tests
 ├── server/src/
 │   ├── main/kotlin/de/respool/server/  Lambda-Backend
-│   └── test/kotlin/de/respool/server/  API, Tokens, DynamoDB, Versand
+│   └── test/kotlin/de/respool/server/  Parser, API, Tokens, DynamoDB, Versand
 ├── infra/                         AWS-Bereitstellung und Tests
 ├── gradle/wrapper/                Gradle-Startprogramm und Version
 ├── docs/
@@ -42,10 +42,10 @@ Der Baum zeigt die Arbeitsstruktur. Bei einem frischen Klon fehlen die lokalen K
 | Bereich | Dateien und Zuständigkeit |
 |---|---|
 | Android-Oberfläche | `MainActivity.kt` und `ReSpoolViewModel.kt` steuern Ansichten und Aktionen. `Components.kt`, `Groups.kt` und `Theme.kt` enthalten UI-Bausteine, Gruppenansicht und Gestaltung. |
-| Lokales Tracking | `Tracking.kt` plant Prüfungen und löst Meldungen aus. `NetworkSettings.kt` regelt die WLAN-Nutzung. Unter `data/` liegen `Models.kt`, `ReSpoolStore.kt` für SQLite samt Migrationen und `Swatch.kt` für Farbmuster. |
+| Android-Dienste | `ReSpoolApplication.kt` stellt Client, Cache und Push-Anzeige bereit. `NetworkSettings.kt` regelt die WLAN-Nutzung. Unter `data/` liegen `Models.kt`, `ReSpoolStore.kt` für den SQLite-Cache und `Swatch.kt` für Farbmuster. |
 | Cloud auf Android | `CloudClient.kt` übernimmt Anmeldung, Sitzung und signierte API-Aufrufe. `CloudTracking.kt` synchronisiert Auswahl und Verlauf, registriert Geräte und verarbeitet Push-Nachrichten. |
-| Gemeinsamer Code | In `shared/` lädt und analysiert `ShopClient.kt` die Shopseiten. `ShopModels.kt` beschreibt die Shopdaten. `Protocol.kt` definiert API-Modelle, Zeitintervalle und Messwerte für beide Seiten. |
-| Backend | In `server/` verbindet `Handlers.kt` Lambda mit Anwendungscode und prüft Tokens. `Api.kt` verwaltet Kontodaten und Synchronisation, `Polling.kt` misst Bestände, `Dispatch.kt` versendet per FCM. `Database.kt` kapselt DynamoDB. |
+| Gemeinsamer Code | `ShopUrls.kt` prüft Produktlinks und Adressen für Farbmuster. `ShopModels.kt` und `Protocol.kt` definieren Modelle und API-Nachrichten. |
+| Backend | In `server/` verbindet `Handlers.kt` Lambda mit Anwendungscode und prüft Tokens. `Api.kt` verwaltet Kontodaten und Synchronisation, `Polling.kt` misst Bestände über den Shop-Abruf und Parser in ShopClient.kt, `Dispatch.kt` versendet per FCM. `Database.kt` kapselt DynamoDB. |
 | Bereitstellung | `infra/stack.py` erzeugt das CloudFormation-Template. `deploy.py` installiert Funktionen und Zeitpläne. `families.json` enthält die Startkonfiguration der Produktfamilien. `requirements.txt` und `test_infra.py` gehören zur Python-Umgebung und deren Tests. |
 | Build | `settings.gradle.kts` bindet Module ein. Das zentrale `build.gradle.kts` legt Plugins fest, die drei modulspezifischen Dateien konfigurieren Abhängigkeiten und Aufgaben. `gradle.properties` enthält gemeinsame Einstellungen. |
 | Dokumentation | `README.md` ist der Einstieg. Unter `docs/` liegen Architektur, Serverbetrieb, manuelle Einrichtung, Updates und offene Aufgaben. `server/templates/cloud.example.json` und `server/templates/iam/` liefern Vorlagen mit Platzhaltern. |
@@ -74,7 +74,7 @@ Die folgenden Regeln ergänzen die automatisch erzeugten Dateien aus Abschnitt 3
 |---|---|
 | `local.properties`, `.idea/`, `*.iml` | Lokale SDK-Pfade und IDE-Einstellungen unterscheiden sich je Rechner. Beim Projektimport neu erzeugen oder den SDK-Pfad selbst setzen. |
 | `app/src/main/assets/cloud.json` | Enthält die Endpunkte und Cognito-IDs der eigenen Umgebung. Entsteht beim Skript-Deployment oder aus der manuellen Vorlage. Ohne diese Datei baut Gradle die lokale Variante. |
-| `app/google-services.json` | Firebase-App-Konfiguration für das eigene Projekt. Aus Firebase herunterladen. Für den Cloud-Build erforderlich. Die Datei enthält keine privaten Schlüssel des Versandkontos. |
+| `app/google-services.json` | Firebase-App-Konfiguration für das eigene Projekt. Aus Firebase herunterladen. Für das Android-Paket erforderlich. Die Datei enthält keine privaten Schlüssel des Versandkontos. |
 | `infra/*.local.json` | Umgebungsspezifische Eingaben. Bei Bedarf separat aufbewahren. Gradle erzeugt sie nicht. |
 | `infra/*service-account*.json` | Kann private Google-Dienstkontoschlüssel enthalten. Solche Schlüssel geschützt außerhalb des Repositorys verwahren. |
 | `*.tfstate*` | Vorsorglicher Ausschluss für Terraform-Zustand und Sicherungen, die sensible Werte enthalten können. Dieses Projekt verwendet CloudFormation. |

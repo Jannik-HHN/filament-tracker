@@ -920,21 +920,21 @@ table{width:100%;border-collapse:collapse;font-size:0.93em;margin:24px 0;overflo
 <li>Posteingang und Spam-Ordner prüfen. Vor der ersten Passwortänderung ist <code>FORCE_CHANGE_PASSWORD</code> normal. Etwaige E-Mail-Verifizierung im Anmeldeablauf abschließen. <a href="https://docs.aws.amazon.com/cognito/latest/developerguide/how-to-create-user-accounts.html">Benutzer über die Konsole anlegen</a></li>
 </ol>
 <h3 id="133-app-bauen-und-installieren">13.3 App bauen und installieren</h3>
-<p><strong>Beim ersten Wechsel zu ReSpool</strong> installiert Android wegen der neuen App-ID <code>de.respool</code> eine separate App. Die bisherige Installation behält ihre Auswahl und Historie. Notiere dir die gewünschten Varianten und wähle sie in ReSpool erneut aus. Pausiere die bisherigen Prüfungen in der alten App, sobald ReSpool zuverlässig läuft. So vermeidest du doppelte Meldungen. Behalte die alte Installation, solange du ihre lokale Historie brauchst.</p>
+<p><strong>Voraussetzungen</strong> – Die App benötigt beide Konfigurationsdateien und ein eingeladenes Konto. Bei einem Update wird der SQLite-Cache neu angelegt. Ausschließlich auf dem Gerät gespeicherte Abos, Gruppen und Messungen gehen verloren.</p>
 <ol>
 <li>Nach dem Einfügen der Dateien in Android Studio <strong>Sync Project with Gradle Files</strong> ausführen. Im Gradle-Fenster <strong>Execute Gradle Task → :app:assembleDebug</strong> wählen. Alternativ im Projektstamm bauen.</li>
 </ol>
 <pre><code class="language-bash">./gradlew :app:assembleDebug
 </code></pre>
 <ol start="2">
-<li>Die neue Datei <code>app/build/outputs/apk/debug/app-debug.apk</code> auf das Gerät kopieren, dort öffnen und die Installation bestätigen. Wenn bereits eine lokale Version von ReSpool installiert ist, bestätige das Update. Alternativ bei eingerichtetem USB-Debugging <code>adb install -r app/build/outputs/apk/debug/app-debug.apk</code> ausführen. Das zuvor ohne <code>cloud.json</code> gebaute APK enthält keine AWS-Anmeldung.</li>
-<li><strong>Bei einer Signaturabweichung anhalten.</strong> Mit dem bisherigen Schlüssel neu bauen. Eine Deinstallation oder das Löschen der App-Daten entfernt die lokale Historie. Bei einem bereits genutzten Gerät kann zuerst ein separates Testgerät sinnvoll sein.</li>
-<li>App öffnen → <strong>Erlauben</strong> bei Benachrichtigungen → <strong>Anmelden</strong>. Im Systembrowser die eigene E-Mail und das temporäre Passwort eingeben, ein dauerhaftes Passwort vergeben und zur App zurückkehren.</li>
-<li>Bei der ersten erfolgreichen Anmeldung werden fehlende lokale Abos und Pausen aus ReSpool in das Konto übernommen. Vorhandene Serverentscheidungen haben Vorrang. Alte Messungen vor Beginn der Serverhistorie bleiben lokal im 30-Tage-Fenster. Noch nicht freigegebene Familien können als Anfrage unter <code>REQUEST</code> erscheinen.</li>
+<li>Die Datei <code>app/build/outputs/apk/debug/app-debug.apk</code> auf das Gerät kopieren, dort öffnen und die Installation bestätigen. Alternativ bei eingerichtetem USB-Debugging <code>adb install -r app/build/outputs/apk/debug/app-debug.apk</code> ausführen.</li>
+<li><strong>Bei einer Signaturabweichung anhalten.</strong> Für ein Update mit dem bisherigen Schlüssel neu bauen.</li>
+<li>App öffnen und <strong>Anmelden</strong> wählen. Im Systembrowser die eigene E-Mail und das temporäre Passwort eingeben, ein dauerhaftes Passwort vergeben und zur App zurückkehren.</li>
+<li>Benachrichtigungen erlauben. Die App lädt die Auswahl und den Verlauf vom Server. Bei einem neuen Konto ist die Auswahl zunächst leer.</li>
 <li><strong>Server-Tracking</strong>, Zeit des letzten Abgleichs und <strong>Push aktiv</strong> prüfen. Falls nötig die App nach kurzer Wartezeit erneut öffnen und aktualisieren. Die Anzeige bestätigt die Gerätebindung bei ReSpool. Erst eine echte Meldung bestätigt die vollständige Versandkette.</li>
 <li>Eine Variante aus einer erfolgreich gemessenen Familie auswählen und speichern. In DynamoDB sollte es nun Einträge unter <code>USERS</code>, <code>DEV#USER_SUB</code> und <code>BINDING</code> geben. <code>USER_SUB</code> ist das Attribut <code>sub</code> des betreffenden Cognito-Nutzers. Teile keine Geräte-IDs oder Tokens aus der Konsole.</li>
 </ol>
-<p><strong>Folge der Umstellung</strong> · Die App beendet beide lokalen Shop-Prüfaufträge. Ein Abmelden entfernt die Gerätebindung und den lokalen Cache. Die App bleibt im Servermodus und erwartet danach eine erneute Anmeldung. Wenn du die Zeitpläne jetzt ausgeschaltet lässt, bleibt der letzte Stand sichtbar und es kommen keine regelmäßigen Messungen hinzu.</p>
+<p><strong>Abmelden</strong> entfernt die Gerätebindung und den lokalen Cache. Die Abos bleiben im Konto. Bei ausgeschalteten Zeitplänen bleibt der letzte Serverstand verfügbar, bis die Messungen wieder anlaufen.</p>
 <h2 id="14-start-und-abnahme">14. Start und Abnahme</h2>
 <p><strong>Erst jetzt beginnt der regelmäßige Betrieb.</strong> Falls du heute nur einrichten möchtest, lass beide Zeitpläne deaktiviert.</p>
 <ol>
@@ -1005,8 +1005,8 @@ table{width:100%;border-collapse:collapse;font-size:0.93em;margin:24px 0;overflo
 <td>Unter IAM den konkreten Rollennamen und die Vertrauensrichtlinie für Lambda kontrollieren. Bei <code>iam:PassRole</code> die passende Rolle für genau diesen Dienst wählen</td>
 </tr>
 <tr>
-<td>Keine Schaltfläche „Anmelden“</td>
-<td><code>app/src/main/assets/cloud.json</code> im richtigen Projekt, gültiges JSON, APK nach Einfügen neu gebaut und installiert</td>
+<td>Build meldet fehlende Serverkonfiguration</td>
+<td><code>app/src/main/assets/cloud.json</code> und die Firebase-Datei im App-Modul prüfen. Gradle synchronisieren und neu bauen</td>
 </tr>
 <tr>
 <td>Browser meldet <code>redirect_mismatch</code></td>
@@ -1026,7 +1026,7 @@ table{width:100%;border-collapse:collapse;font-size:0.93em;margin:24px 0;overflo
 </tr>
 <tr>
 <td>403 nur bei einer Familie</td>
-<td>In <code>FAMILY_CONFIG</code> die Freigabe kontrollieren. Ein inaktives Abo kann auch nach Import vorhanden sein</td>
+<td>In <code>FAMILY_CONFIG</code> die Freigabe kontrollieren. Bei Bedarf die Freigabe über die App anfragen</td>
 </tr>
 <tr>
 <td>409 bei einer Änderung</td>
@@ -1090,21 +1090,21 @@ table{width:100%;border-collapse:collapse;font-size:0.93em;margin:24px 0;overflo
 <tr><td>App auf einem Gerät installieren</td><td><code>./gradlew :app:installDebug</code></td><td>Baut und installiert die Debug-APK auf verbundenen Geräten oder Emulatoren. Für ein Update muss die Signatur passen.</td></tr>
 <tr><td>Serverpaket bauen</td><td><code>./gradlew :server:lambdaZip</code></td><td>Erzeugt <code>respool.zip</code> und <code>respool-dispatch.zip</code> in <code>server/build/distributions/</code>. Nur das Versandpaket enthält die erforderliche <code>infra/local/google-wif.json</code> neben <code>lib/</code>.</td></tr>
 <tr><td>JVM-Bibliotheken bauen</td><td><code>./gradlew :shared:jar :server:jar</code></td><td>Erzeugt die einzelnen JARs in <code>shared/build/libs/</code> und <code>server/build/libs/</code>. Für Lambda verwende die ZIPs.</td></tr>
-<tr><td>Shop-Parser testen</td><td><code>./gradlew :shared:test</code></td><td>Prüft unter anderem Produktlinks, Varianten, Mengen und fehlerhafte Shop-Antworten.</td></tr>
-<tr><td>Server testen</td><td><code>./gradlew :server:test</code></td><td>Prüft unter anderem API, Prüfablauf und Versand. Der DynamoDB-Integrationstest ist separat zuschaltbar.</td></tr>
+<tr><td>Shop-Links testen</td><td><code>./gradlew :shared:test</code></td><td>Prüft EU-Produktlinks und erlaubte Bildadressen.</td></tr>
+<tr><td>Server testen</td><td><code>./gradlew :server:test</code></td><td>Prüft unter anderem Shop-Parser, API, Prüfablauf und Versand. Der DynamoDB-Integrationstest ist separat zuschaltbar.</td></tr>
 <tr><td>App testen</td><td><code>./gradlew :app:testDebugUnitTest</code></td><td>Führt lokale JVM- und Robolectric-Tests für die Debug-Variante aus. Ein Emulator ist dafür entbehrlich.</td></tr>
 <tr><td>Android-Code analysieren</td><td><code>./gradlew :app:lintDebug</code></td><td>Sucht statisch nach Android-Problemen. Bericht unter <code>app/build/reports/lint-results-debug.html</code>.</td></tr>
 </tbody></table>
-<p><strong>App-Konfiguration</strong> – Ohne <code>app/src/main/assets/cloud.json</code> baut das Projekt die lokale App. Ist die Datei vorhanden, erwartet Gradle auch <code>app/google-services.json</code> für <code>de.respool</code>. Das prüft das App-Buildskript <code>app/build.gradle.kts</code> bereits beim Konfigurieren des Projekts.</p>
+<p><strong>App-Konfiguration</strong> – Für APK und App Bundle brauchst du <code>app/src/main/assets/cloud.json</code> und <code>app/google-services.json</code> für <code>de.respool</code>. Unit-Tests, Lint und Server-Build funktionieren auch ohne diese Dateien.</p>
 <p><strong>Server-Update</strong> – Für die Ersteinrichtung und jedes Update verwendest du nach der WIF-Einrichtung denselben Befehl <code>./gradlew :server:lambdaZip</code>. Die Update-Anleitung (<code>docs/server/update.md</code>) erklärt die Paketwahl und den Upload.</p>
 <h3>Build und Tests zusammen ausführen</h3>
 <pre><code>./gradlew :shared:test :server:test :server:lambdaZip :app:assembleDebug :app:testDebugUnitTest :app:lintDebug</code></pre>
 <p>Dieser Aufruf kombiniert die drei Testsuiten mit beiden Server-ZIPs, Debug-APK und Lint. Er installiert keine App und ändert keine AWS-Ressourcen. Mit <code>--dry-run</code> siehst du vorab, welche Aufgaben Gradle einplant. <code>UP-TO-DATE</code> bedeutet, dass Gradle vorhandene Ergebnisse wiederverwenden konnte.</p>
-<p>Die HTML-Testberichte liegen jeweils unter <code>&lt;Modul&gt;/build/reports/tests/&lt;Aufgabe&gt;/index.html</code>, etwa für die App unter <code>app/build/reports/tests/testDebugUnitTest/index.html</code>. Für eine einzelne Testklasse verwende beispielsweise <code>./gradlew :shared:test --tests 'de.respool.data.ShopParserTest'</code>.</p>
+<p>Die HTML-Testberichte liegen jeweils unter <code>&lt;Modul&gt;/build/reports/tests/&lt;Aufgabe&gt;/index.html</code>, etwa für die App unter <code>app/build/reports/tests/testDebugUnitTest/index.html</code>. Für eine einzelne Testklasse verwende beispielsweise <code>./gradlew :server:test --tests 'de.respool.server.ShopParserTest'</code>.</p>
 <h3>Optionale Integrationstests</h3>
 <p>Die folgenden Beispiele setzen Umgebungsvariablen für einen Aufruf in Bash. In PowerShell setzt du sie vor dem Aufruf etwa mit <code>$env:FILAMENT_LIVE_TESTS = '1'</code> und entfernst sie danach mit <code>Remove-Item Env:FILAMENT_LIVE_TESTS</code>. Für DynamoDB verwende entsprechend <code>DYNAMODB_LOCAL</code>.</p>
 <ul>
-<li><code>FILAMENT_LIVE_TESTS=1 ./gradlew :shared:test --rerun-tasks</code> ruft echte Produktseiten im EU-Shop ab. <code>--rerun-tasks</code> erzwingt die erneute Ausführung auch bei unverändertem Code.</li>
+<li><code>FILAMENT_LIVE_TESTS=1 ./gradlew :server:test --tests de.respool.server.ShopParserTest --rerun-tasks</code> ruft echte Produktseiten im EU-Shop ab. <code>--rerun-tasks</code> erzwingt die erneute Ausführung auch bei unverändertem Code.</li>
 <li><code>DYNAMODB_LOCAL=1 ./gradlew :server:test</code> aktiviert zusätzlich den Test gegen DynamoDB Local auf <code>127.0.0.1:18088</code>. Starte vorher die temporäre Testdatenbank wie in Abschnitt 1 von <code>docs/server/betrieb.md</code> beschrieben.</li>
 </ul>
 <h3>Aufgaben finden und Fehler eingrenzen</h3>
@@ -1142,7 +1142,6 @@ table{width:100%;border-collapse:collapse;font-size:0.93em;margin:24px 0;overflo
         &quot;ForAllValues:StringLike&quot;: {
           &quot;dynamodb:LeadingKeys&quot;: [
             &quot;FAMILY_CONFIG&quot;,
-            &quot;HEAD_INDEX&quot;,
             &quot;USERS&quot;,
             &quot;F#*&quot;,
             &quot;CATALOG&quot;,

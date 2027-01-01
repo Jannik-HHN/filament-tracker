@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
 import androidx.test.core.app.ApplicationProvider
-import de.respool.data.Sample
 import de.respool.data.Watch
 import org.junit.Assert.*
 import org.junit.Before
@@ -20,7 +19,7 @@ class StockNotificationsTest {
     private lateinit var app: Application
     private lateinit var notifications: StockNotifications
     private val watch = Watch("123", "test-pla", "Test PLA", "Cyan / Spule", true,
-        listOf(Sample(System.currentTimeMillis(), true, 20)))
+        emptyList())
 
     @Before fun setup() {
         app = ApplicationProvider.getApplicationContext()
@@ -31,9 +30,9 @@ class StockNotificationsTest {
     @Test fun `Android 13 permission is required and notification opens exact variant`() {
         shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
         assertFalse(notifications.enabled())
-        assertFalse(notifications.post(watch))
+        assertFalse(notifications.post(watch, System.currentTimeMillis()))
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        assertTrue(notifications.post(watch))
+        assertTrue(notifications.post(watch, System.currentTimeMillis()))
         val manager = shadowOf(app.getSystemService(NotificationManager::class.java))
         val notification = manager.getNotification(watch.id, 1)
         assertNotNull(notification)

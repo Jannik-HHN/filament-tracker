@@ -2,7 +2,7 @@
 
 **Manuelle Einrichtung gewünscht?** Die [Schritt-für-Schritt-Anleitung für die Konsole](manuell.md) enthält alle IAM-Richtlinien, DynamoDB-Einträge und Prüfungen. Die folgenden Skriptbefehle setzen eine separate, von CloudFormation verwaltete Installation voraus. Beide Wege für dieselben Ressourcen getrennt halten.
 
-**Stand im Repository** · Server und Android-Client sind für die Einrichtung vorbereitet. Ein normaler Build ohne Cloud-Dateien läuft lokal. Es wurden weder ein Cloud-Konto eingerichtet noch Zeitpläne aktiviert. Die Anleitung gilt für eine einzelne Installation pro AWS-Konto in Frankfurt und für Android-Geräte mit Google Play-Diensten.
+**Stand im Repository** · Server und Android-Client sind für die Einrichtung vorbereitet. Ein installierbares APK erfordert die AWS- und Firebase-Konfiguration. Es wurden weder ein Cloud-Konto eingerichtet noch Zeitpläne aktiviert. Die Anleitung gilt für eine einzelne Installation pro AWS-Konto in Frankfurt und für Android-Geräte mit Google Play-Diensten.
 
 [Architektur](../project/diagrams/architektur.svg) · [Beispielablauf](../project/diagrams/ablauf.svg) · [Architekturentscheidungen](../project/architektur.md#prüfung-und-versand) · [17 aktive Familien](../../infra/families.json)
 
@@ -13,7 +13,7 @@
 Aus dem Projektverzeichnis mit [JDK 21](manuell.md#21-projekt-öffnen-und-jdk-21-einrichten), Android SDK 35 und Python 3.11 oder neuer ausführen. Für die Abhängigkeiten ist beim ersten Mal Internet erforderlich. Die folgenden Befehle legen keine Cloud-Ressourcen an.
 
 ```bash
-./gradlew :shared:test :server:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+./gradlew :shared:test :server:test :app:testDebugUnitTest :app:lintDebug
 python3 -m venv infra/.venv
 source infra/.venv/bin/activate
 python -m pip install -r infra/requirements.txt
@@ -30,7 +30,7 @@ java -Djava.library.path=./DynamoDBLocal_lib -jar DynamoDBLocal.jar -inMemory -s
 
 Dann im Projekt `DYNAMODB_LOCAL=1 ./gradlew :server:test` ausführen und den temporären Dienst beenden. Der Integrationstest richtet fünf parallele Testkonten mit unterschiedlichen Farben ein und prüft, dass jedes Konto nur die eigenen Messungen und Meldungen erhält. Die Tests simulieren den Push-Anbieter. Ein echtes Telefon und die eingerichteten Cloud-Dienste sind für die endgültige Abnahme erforderlich.
 
-Falls der Offline-Check eine vorhandene Datei mit einem anderen Android-Paket meldet, registriere `de.respool` wie in [Abschnitt 8.1](manuell.md#81-android-und-versandkonto) und lade die Konfiguration neu herunter. Der lokale Android-Build funktioniert auch vor diesem Schritt.
+Falls der Offline-Check eine vorhandene Datei mit einem anderen Android-Paket meldet, registriere `de.respool` wie in [Abschnitt 8.1](manuell.md#81-android-und-versandkonto) und lade die Konfiguration neu herunter. Die Tests funktionieren auch vor diesem Schritt.
 
 Mit `python infra/deploy.py check --firebase-project my-firebase-project` lässt sich zusätzlich prüfen, ob eine vorhandene `app/google-services.json` zum Android-Paket und zum gewünschten Projekt passt. Auch dieser Befehl arbeitet offline. Die Android-Konfiguration allein aktiviert das Server-Tracking noch nicht.
 
@@ -41,7 +41,7 @@ Mit `python infra/deploy.py check --firebase-project my-firebase-project` lässt
 1. AWS-Konto, verfügbare Freikontingente, Region und Shop-Nutzungsbedingungen prüfen. Keine regelmäßigen Abrufe bei fehlender Freigabe. Die [Kostenschätzung](#kapazität-und-laufzeit) ist ein Modell. Zusätzliche Abfragen beim Erstabgleich oder umfangreiche Abos erhöhen die API-Nutzung. Die Budgetwarnung ist keine Ausgabensperre. Die lokale Testdatenbank bildet die AWS-Kapazitätsgrenzen nicht nach.
 2. [AWS CLI mit SSO](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html) einrichten. Ein Betreiberprofil mit Rechten für CloudFormation, die genannten Ressourcen, IAM PassRole, Lambda, Scheduler und Budgets verwenden. Keine AWS-Schlüssel in die App oder das Repository schreiben. Die AWS-Konto-ID für die folgenden Befehle bewusst aus dem gewünschten Konto übernehmen. Bei Abweichung vom aktuellen Profil bricht das Skript ab.
 3. In der [Firebase-Konsole](https://console.firebase.google.com/) eine Android-App für `de.respool` registrieren. Die Datei `google-services.json` unter `app/google-services.json` ablegen. Die FCM HTTP v1 API aktivieren und einen gesonderten Dienstaccount mit der Rolle [Firebase Cloud Messaging API Admin](https://firebase.google.com/docs/cloud-messaging/send/v1-api) für dieses Projekt anlegen. Google Analytics wird nicht benötigt. FCM verwendet die [registrierte Firebase Installation ID](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids).
-4. Android installiert `de.respool` als eigene App. Die lokale Auswahl und Historie der Vorgänger-App bleiben dort. Wähle die Filamente in ReSpool erneut aus. Für spätere Updates von ReSpool denselben Android-Signaturschlüssel verwenden. Eine Deinstallation löscht die lokale Historie. Kein Downgrade auf eine App mit älterem Datenbankschema.
+4. Verwende für Updates von `de.respool` denselben Signaturschlüssel. Der Server verwaltet Auswahl und Verlauf.
 5. Die folgende Beispielsitzung verwendet Platzhalter. Sie läuft aus dem Projektstamm in der aktivierten Python-Umgebung.
 
 ```bash
@@ -83,8 +83,8 @@ python infra/deploy.py invite --account "$ACCOUNT" --email "$ADMIN"
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-4. Die App mit beiden Konfigurationsdateien starten, Benachrichtigungen erlauben und „Anmelden“ auswählen. Die Anmeldung öffnet den Systembrowser. Ein temporäres Passwort beim ersten Login ersetzen. Die Rücksprungadresse ist `de.respool://callback`. AppAuth verwendet Authorization Code mit PKCE. Der Client bezieht temporäre AWS-Zugangsdaten über den Identity Pool. Die API verlangt SigV4 und prüft das zusätzliche Cognito-Access-Token auf Signatur, Aussteller, App, Typ und Ablauf.
-5. Vorhandene lokale Abos und Pausen in ReSpool werden beim ersten Wechsel mit dem Server zusammengeführt. Bei Konflikten bleibt die vorhandene persönliche Serverauswahl maßgeblich. Bei ausgeschalteten oder unbekannten Familien bleiben bisherige Abos samt persönlicher Pause erhalten. Der Server vermerkt eine Freigabeanfrage und ruft sie erst nach Freigabe ab. Mit erfolgreicher Umstellung werden `stock-periodic` und `stock-manual` beendet. Ein gespeicherter Schalter verhindert ein erneutes Planen. Alte Messungen vor Beginn der Serverhistorie bleiben lokal bis zum Ablauf der 30 Tage.
+4. Die App mit beiden Konfigurationsdateien starten, „Anmelden“ auswählen und nach der Anmeldung Benachrichtigungen erlauben. Die Anmeldung öffnet den Systembrowser. Ein temporäres Passwort beim ersten Login ersetzen. Die Rücksprungadresse ist `de.respool://callback`. AppAuth verwendet Authorization Code mit PKCE. Der Client bezieht temporäre AWS-Zugangsdaten über den Identity Pool. Die API verlangt SigV4 und prüft das zusätzliche Cognito-Access-Token auf Signatur, Aussteller, App, Typ und Ablauf.
+5. Prüfe, ob die App die Auswahl des Kontos anzeigt. Über „Filament“ kannst du Varianten speichern oder die Freigabe einer Familie anfragen.
 6. Erst wenn die Gerätebindung „Push aktiv“ meldet, mit dem Versandtest fortfahren. Ohne funktionierende Registrierung bleiben Status und Diagramme nutzbar. Die App meldet nur tatsächliche Wechsel von ausverkauft zu verfügbar. Pause und Fortsetzen, Mengenänderungen und der allererste Messwert lösen keine Meldung aus.
 
 ## 5. Regelbetrieb, Kontrolle und Stopp
@@ -135,6 +135,6 @@ Die Projektvorlage gibt `respool-poll` 90 Sekunden. Bei weniger als 16 Sekunden 
 | [shared](../../shared/src/main/kotlin/de/respool/data) | Parser, Variantenmodell, API-Vertrag, Interpretation der Messwerte |
 | [server](../../server/src/main/kotlin/de/respool/server) | Java-21-Lambda-Einstiegspunkte, Abruf mit Brotli und gzip, Transaktionen, Sync und Push |
 | [CloudClient.kt](../../app/src/main/java/de/respool/CloudClient.kt) | AppAuth, Android Keystore, Identitätspool und signierte HTTP-Anfragen |
-| [CloudTracking.kt](../../app/src/main/java/de/respool/CloudTracking.kt) | Gerätebindung, Umstellung, FCM, Cache und abgekoppelte Anzeige |
+| [CloudTracking.kt](../../app/src/main/java/de/respool/CloudTracking.kt) | Gerätebindung, FCM, Synchronisation und Cache |
 | [stack.py](../../infra/stack.py) und [deploy.py](../../infra/deploy.py) | Infrastrukturvorlage, Direkt-Upload, Zeitpläne, Nutzerverwaltung |
 | [families.json](../../infra/families.json) | Startwerte für 25 Familien, davon 17 aktiv |

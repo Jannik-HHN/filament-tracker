@@ -23,7 +23,10 @@ import androidx.lifecycle.ViewModelProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
-import de.respool.data.Sample
+import de.respool.data.INTERVAL_MS
+import de.respool.data.AVAILABLE
+import de.respool.data.Observation
+import kotlinx.coroutines.runBlocking
 import de.respool.data.ShopVariant
 import de.respool.data.Swatch
 import org.junit.Rule
@@ -35,35 +38,61 @@ import org.robolectric.annotation.LooperMode
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], application = ReSpoolApplication::class, qualifiers = "w411dp-h891dp")
+@Config(sdk = [33], application = SignedInApplication::class, qualifiers = "w411dp-h891dp")
 @LooperMode(LooperMode.Mode.PAUSED)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MainActivityTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-    @Test fun `fresh app opens variant picker without requiring a server or account`() {
+    private fun sync(vararg variants: ShopVariant, history: List<Observation> = emptyList()) {
+        val app = compose.activity.application as TestApplication
+        compose.runOnIdle {
+            app.server.variants = variants.toList()
+            app.server.observations = history
+            app.server.account = app.server.account.copy(
+                watches = variants.associate { it.id to it.subscription() })
+            runBlocking { app.cloud.sync() }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    @Config(application = TestApplication::class)
+    fun signedOutAppRequiresLogin() {
         compose.onNodeWithText("ReSpool").assertIsDisplayed()
+        compose.onNodeWithText("Anmelden").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Filament hinzufügen").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Aktualisieren").assertDoesNotExist()
+        compose.onNodeWithText("Gruppen").assertDoesNotExist()
+        assertEquals(0, (compose.activity.application as TestApplication).server.catalogRequests)
+    }
+
+    @Test fun signedInPickerUsesServerCatalog() {
+        val app = compose.activity.application as TestApplication
+        compose.waitUntil(5_000) { app.cloud.families.value.isNotEmpty() }
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Keinen Restock verpassen"))
         compose.onNodeWithText("Keinen Restock verpassen").assertIsDisplayed()
         compose.onNodeWithContentDescription("Filament hinzufügen").performClick()
         compose.onNodeWithText("Filament auswählen").assertIsDisplayed()
         compose.onNodeWithText("EU-Produktlink oder Produktkennung").assertIsDisplayed()
-        for (material in listOf("PETG Basic", "TPU for AMS")) {
+        for (material in listOf("PLA Matte", "PLA Palette")) {
             compose.onNodeWithTag("picker-list").performScrollToNode(hasText(material))
             compose.onNodeWithText(material).assertIsDisplayed()
         }
-        compose.onNodeWithContentDescription("Schließen").performClick()
-        compose.onNodeWithText("Filament auswählen").assertDoesNotExist()
-        compose.onNodeWithText("Keinen Restock verpassen").assertIsDisplayed()
+        compose.onNodeWithText("PLA Palette").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Rot").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Rot").performClick()
+        compose.onNodeWithText("Auswahl speichern").performClick()
+        compose.waitUntil(5_000) { app.store.watches.value.singleOrNull()?.id == "456" }
+        assertEquals(setOf("456"), app.server.account.watches.keys)
+        assertEquals(1, app.server.modifications)
     }
 
     @Test fun createGroupAcrossFamiliesWithSingleAlertsOff() {
         val store = (compose.activity.application as ReSpoolApplication).store
-        compose.runOnIdle {
-            val a = ShopVariant("123", "pla-matte", "PLA Matte", "Blau", false, 0)
-            val b = ShopVariant("456", "pla-palette", "PLA Palette", "Rot", true, 1)
-            for (variant in listOf(a, b)) store.select(listOf(variant), setOf(variant.id))
-        }
+        val a = ShopVariant("123", "pla-matte", "PLA Matte", "Blau", false, 0)
+        val b = ShopVariant("456", "pla-palette", "PLA Palette", "Rot", true, 1)
+        sync(a, b)
         compose.onNodeWithText("Gruppen").performClick()
         compose.onNodeWithText("Gruppe erstellen").performScrollTo().performClick()
         compose.onNodeWithText("Gruppenname").performTextReplacement("Einkauf")
@@ -75,9 +104,13 @@ class MainActivityTest {
         assertEquals(setOf("123", "456"), store.groups.value.single().members)
         compose.onNodeWithContentDescription("Gruppenalarm für Einkauf").assertIsOn()
 
+        val c = ShopVariant("789", "pla-palette", "PLA Palette", "Grün", true, 1)
+        val app = compose.activity.application as TestApplication
         compose.runOnIdle {
-            val c = ShopVariant("789", "pla-palette", "PLA Palette", "Grün", true, 1)
-            store.select(listOf(c), setOf(c.id))
+            app.server.variants += c
+            val account = app.server.account
+            app.server.account = account.copy(watches = account.watches + (c.id to c.subscription()))
+            runBlocking { app.cloud.sync() }
         }
         compose.onNodeWithText("Bearbeiten").performScrollTo().performClick()
         compose.onNodeWithText("Einzelalarme für diese Auswahl ausschalten").assertIsOn()
@@ -99,23 +132,16 @@ class MainActivityTest {
         compose.onNodeWithContentDescription("Nur WLAN").assertIsOn()
     }
 
-    @Test fun `interval choice persists and updates the summary`() {
-        val app = compose.activity.application as ReSpoolApplication
-        compose.onNodeWithText("Alle 20 Min", substring = true).assertIsDisplayed()
+    @Test fun serverIntervalIsFixed() {
         compose.onNodeWithContentDescription("Einstellungen öffnen").performClick()
-        compose.onNodeWithText("1 Std").performClick()
-        compose.waitUntil(5_000) { app.scheduleSettings.intervalMinutes.value == 60 }
-        assertEquals(60, ScheduleSettings(app).intervalMinutes.value)
-        compose.onNodeWithText("Stündlich", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Prüfintervall").assertDoesNotExist()
+        compose.onNodeWithText("Der Server prüft freigegebene Familien alle zehn Minuten.").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun `opening another filament closes details across product groups`() {
-        val store = (compose.activity.application as ReSpoolApplication).store
         val pla = ShopVariant("123", "test-pla", "Test PLA", "Cyan / Spule", false, 0)
         val petg = ShopVariant("456", "test-petg", "Test PETG", "Rot / Spule", false, 0)
-        compose.runOnIdle {
-            for (variant in listOf(pla, petg)) store.select(listOf(variant), setOf(variant.id))
-        }
+        sync(pla, petg)
         fun tapCard(color: String) {
             compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(color))
             compose.onNodeWithText(color).performClick()
@@ -133,17 +159,12 @@ class MainActivityTest {
     }
 
     @Test fun `last availability uses the entire history even in the eight hour view`() {
-        val store = (compose.activity.application as ReSpoolApplication).store
         val variant = ShopVariant("123", "test-pla", "Test PLA", "Cyan / Spule", false, 0)
         val now = System.currentTimeMillis()
         val lastAvailable = now - 14 * 3_600_000L
-        compose.runOnIdle {
-            store.select(listOf(variant), setOf(variant.id))
-            store.record(variant.id, Sample(lastAvailable - 600_000, true, 10))
-            store.record(variant.id, Sample(lastAvailable, true, null))
-            store.record(variant.id, Sample(now - 20 * 60_000L, false, 0))
-            store.record(variant.id, Sample(now, false, 0))
-        }
+        fun row(time: Long, quantity: Int) = Observation(time, time, mapOf(variant.id to quantity), null)
+        sync(variant, history = listOf(row(lastAvailable - INTERVAL_MS, 10), row(lastAvailable, AVAILABLE),
+            row(now - 2 * INTERVAL_MS, 0), row(now - INTERVAL_MS, 0), row(now, 0)))
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Cyan").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("seit ${formatTime(now - 20 * 60_000L)}").assertIsDisplayed()
         compose.onNodeWithText("Zuletzt aktualisiert", substring = true).assertDoesNotExist()
@@ -156,14 +177,12 @@ class MainActivityTest {
     }
 
     @Test fun `eight hour range filters history and the chart shows values on touch`() {
-        val app = compose.activity.application as ReSpoolApplication
         val variant = ShopVariant("123", "test-pla", "Test PLA", "Cyan / Spule", true, 20)
         val now = System.currentTimeMillis()
-        compose.runOnIdle {
-            app.store.select(listOf(variant), setOf(variant.id))
-            app.store.record(variant.id, Sample(now - 14 * 60 * 60 * 1000, false, 0))
-            app.store.record(variant.id, Sample(now - 60 * 60 * 1000, true, 20))
-        }
+        val first = now - 14 * 3_600_000L
+        val last = now - 3_600_000L
+        sync(variant, history = listOf(Observation(first, first, mapOf(variant.id to 0), null),
+            Observation(last, last, mapOf(variant.id to 20), null)))
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Cyan").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Cyan").performClick()
         val chart = compose.onNodeWithContentDescription("Mengenverlauf", substring = true, useUnmergedTree = true)
@@ -199,7 +218,6 @@ class MainActivityTest {
             useUnmergedTree = true).assertIsDisplayed()
         chart.performTouchInput { click(centerLeft.copy(x = 1f)) }
         compose.onNodeWithText("Ausverkauft · ", substring = true, useUnmergedTree = true).assertIsDisplayed()
-        // The account card in a cloud build can push this control below the viewport.
         compose.onNodeWithText("Jetzt").performScrollTo().assertIsDisplayed().performClick()
         recent.assertIsDisplayed()
 
@@ -239,9 +257,10 @@ class MainActivityTest {
     @Test fun `tracked quantity is shown and tracking can be paused from its card`() {
         val app = compose.activity.application as ReSpoolApplication
         val variant = ShopVariant("123", "test-pla", "Test PLA", "Cyan (18600) / Spule", true, 20)
+        val now = System.currentTimeMillis()
+        sync(variant, history = listOf(Observation(now, now, mapOf(variant.id to 20), null)))
         compose.runOnIdle {
-            app.store.select(listOf(variant), setOf(variant.id), mapOf(variant.id to Swatch(listOf(0x0090DA))))
-            app.store.record(variant.id, Sample(System.currentTimeMillis(), true, 20))
+            app.store.setSwatches(mapOf(variant.id to Swatch(listOf(0x0090DA))))
             assertEquals(20, app.store.watches.value.single().latest?.quantity)
             val model = ViewModelProvider(compose.activity)[ReSpoolViewModel::class.java]
             assertSame(app.store.watches, model.watches)

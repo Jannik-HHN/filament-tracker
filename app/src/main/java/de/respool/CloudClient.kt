@@ -26,7 +26,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.FileNotFoundException
 import java.io.IOException
 import java.security.KeyStore
 import java.util.concurrent.TimeUnit
@@ -42,11 +41,10 @@ data class CloudConfig(
     val identityPool: String, val clientId: String,
 ) {
     companion object {
-        fun read(context: Context): CloudConfig? = try {
+        fun read(context: Context): CloudConfig =
             context.assets.open("cloud.json").bufferedReader().use {
                 Gson().fromJson(it, CloudConfig::class.java)
             }
-        } catch (_: FileNotFoundException) { null }
     }
 }
 
@@ -108,7 +106,21 @@ internal suspend fun sign(urlString: String, verb: String, bytes: ByteArray?, to
     return builder.build()
 }
 
-class CloudClient(private val context: Context, private val config: CloudConfig, private val policy: WifiNetworkPolicy) {
+interface CloudApi {
+    fun login(): Intent
+    suspend fun exchange(intent: Intent, owner: String?): String
+    fun clear()
+    fun cancel()
+    suspend fun catalog(): Catalog
+    suspend fun load(slug: String): Variants
+    suspend fun selection(): Selection
+    suspend fun modify(changes: Changes): Selection
+    suspend fun page(request: SyncRequest): SyncPage
+    suspend fun suggest(slug: String)
+    suspend fun device(id: String, registration: Registration?)
+}
+
+class CloudClient(private val context: Context, private val config: CloudConfig, private val policy: WifiNetworkPolicy) : CloudApi {
     private val vault = SessionVault(context)
     private val service by lazy { AuthorizationService(context) }
     private val json = Gson()
@@ -117,7 +129,7 @@ class CloudClient(private val context: Context, private val config: CloudConfig,
     private var expiry = 0L
     private var state: AuthState? = null
 
-    fun login(): Intent {
+    override fun login(): Intent {
         val endpoints = AuthorizationServiceConfiguration(Uri.parse("${config.login}/oauth2/authorize"),
             Uri.parse("${config.login}/oauth2/token"))
         val request = AuthorizationRequest.Builder(endpoints, config.clientId, ResponseTypeValues.CODE,
@@ -125,7 +137,7 @@ class CloudClient(private val context: Context, private val config: CloudConfig,
         return service.getAuthorizationRequestIntent(request)
     }
 
-    suspend fun exchange(intent: Intent, owner: String?): String {
+    override suspend fun exchange(intent: Intent, owner: String?): String {
         val response = AuthorizationResponse.fromIntent(intent) ?: throw CloudFailure(401)
         val tokens = suspendCancellableCoroutine<TokenResponse> { cont ->
             service.performTokenRequest(response.createTokenExchangeRequest()) { result, _ ->
@@ -150,13 +162,13 @@ class CloudClient(private val context: Context, private val config: CloudConfig,
         }
     }
 
-    fun clear() {
+    override fun clear() {
         vault.clear()
         credentials = null
         state = null
     }
 
-    fun cancel() = http.dispatcher.cancelAll()
+    override fun cancel() = http.dispatcher.cancelAll()
 
     private suspend fun session(): AuthState {
         val auth = state ?: vault.read()?.also { state = it } ?: throw CloudFailure(401)
@@ -194,7 +206,7 @@ class CloudClient(private val context: Context, private val config: CloudConfig,
             .also { credentials = it }
     }
 
-    suspend fun request(verb: String, path: String, body: Any? = null): String {
+    private suspend fun request(verb: String, path: String, body: Any? = null): String {
         val auth = session()
         val tmp = identity(auth.idToken ?: throw CloudFailure(401))
         val req = sign(config.url.trimEnd('/') + API + path, verb, body?.let { json.toJson(it).toByteArray() },
@@ -202,11 +214,19 @@ class CloudClient(private val context: Context, private val config: CloudConfig,
         return execute(req)
     }
 
-    suspend fun catalog(): Catalog = json.fromJson(request("GET", "/catalog"), Catalog::class.java)
-    suspend fun load(slug: String): Variants = json.fromJson(request("GET", "/catalog/$slug"), Variants::class.java)
-    suspend fun selection(): Selection = json.fromJson(request("GET", "/me/subscriptions"), Selection::class.java)
-    suspend fun modify(changes: Changes): Selection =
+    override suspend fun catalog(): Catalog = json.fromJson(request("GET", "/catalog"), Catalog::class.java)
+    override suspend fun load(slug: String): Variants = json.fromJson(request("GET", "/catalog/$slug"), Variants::class.java)
+    override suspend fun selection(): Selection = json.fromJson(request("GET", "/me/subscriptions"), Selection::class.java)
+    override suspend fun modify(changes: Changes): Selection =
         json.fromJson(request("PUT", "/me/subscriptions", changes), Selection::class.java)
-    suspend fun page(request: SyncRequest): SyncPage =
+    override suspend fun page(request: SyncRequest): SyncPage =
         json.fromJson(request("POST", "/me/sync", request), SyncPage::class.java)
+
+    override suspend fun suggest(slug: String) {
+        request("POST", "/family-requests", Proposal(slug))
+    }
+
+    override suspend fun device(id: String, registration: Registration?) {
+        request(if (registration == null) "DELETE" else "PUT", "/me/devices/$id", registration)
+    }
 }

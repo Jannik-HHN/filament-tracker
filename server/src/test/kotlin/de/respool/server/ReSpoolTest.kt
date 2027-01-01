@@ -8,7 +8,7 @@ import java.util.UUID
 
 class Memory : Database {
     val items = mutableMapOf<Key, Row>()
-    var config = listOf(Config("pla", "PLA", true))
+    var config = listOf(Family("pla", "PLA", true))
     override fun configs() = config
     override fun list(pk: String, from: String, to: String) =
         items.values.filter { it.key.pk == pk && it.key.sk in from..to }.sortedBy { it.key.sk }
@@ -41,7 +41,7 @@ class ReSpoolTest {
 
     @Test fun groupRestockRequiresOneCompleteRoundAndOnlyGoesToItsOwner() {
         val other = sku.copy(id = "456", slug = "pla-palette")
-        db.config += Config(other.slug, "Palette", true)
+        db.config += Family(other.slug, "Palette", true)
         var a = true
         var b: Boolean? = true
         val checker = Poller(db, { slug ->
@@ -126,19 +126,8 @@ class ReSpoolTest {
         assertEquals(listOf(b.id), sent)
     }
 
-    @Test fun legacySelectionWithoutGroupFieldKeepsItsWatches() {
-        val key = userKey("anna")
-        val sub = Subscription("pla", "123", "PLA", "Weiß", true, time)
-        db.commit(put(key, null, mapOf("revision" to 7, "watches" to mapOf("123" to sub), "operation" to "old")))
-        val selection = api.selection("anna")
-        assertEquals(sub, selection.watches["123"])
-        assertTrue(selection.groups.isEmpty())
-        assertFalse(api.update("anna", Changes(7, UUID.randomUUID().toString(),
-            listOf(Change("pla", "123", false)))).watches.getValue("123").enabled)
-    }
-
     @Test fun thresholdsAndRotation() {
-        db.config = (1..9).map { Config("pla-$it", "PLA", true) }
+        db.config = (1..9).map { Family("pla-$it", "PLA", true) }
         var count = 0
         val checker = Poller(db, {
             if (++count != 3) throw SocketTimeoutException()
@@ -158,7 +147,7 @@ class ReSpoolTest {
 
     @Test fun sameDeviceReceivesDifferentRestocksSixHoursApart() {
         val birch = ShopVariant("456", "pla-wood", "PLA Wood", "Klassische Birke", false, 0)
-        db.config += Config(birch.slug, birch.product, true)
+        db.config += Family(birch.slug, birch.product, true)
         sample(false)
         poller.record(birch.slug, time, time, listOf(birch), null)
         subscribe("anna")
@@ -267,18 +256,21 @@ class ReSpoolTest {
         assertTrue(api.sync("reader", SyncRequest("pla", 1, through = through)).rows.all { it.slot <= through })
     }
 
-    @Test fun legacyImportCannotEnableAFamily() {
+    @Test fun catalogIncludesInactiveFamiliesWithoutLoadingMeasurements() {
+        db.config += Family("tpu", "TPU", false)
+        val catalog = api.handle("person", "GET", "$API/catalog", "") as Catalog
+        assertEquals(db.config, catalog.families)
+    }
+
+    @Test fun onlyApprovedCatalogVariantsCanBeAdded() {
         sample(false)
-        val edits = listOf(Change("pla", "123", true),
-            Change("tpu", "456", false, LegacyLabel("TPU", "Blue")))
-        val request = Changes(0, UUID.randomUUID().toString(), edits)
+        fun save(change: Change) = api.update("person", Changes(0, UUID.randomUUID().toString(), listOf(change)))
+        assertEquals(403, assertThrows(Rejected::class.java) { save(Change("tpu", "456", true)) }.status)
+        assertEquals(400, assertThrows(Rejected::class.java) { save(Change("pla", "456", true)) }.status)
+        assertTrue(api.selection("person").watches.isEmpty())
+        val request = Changes(0, UUID.randomUUID().toString(), listOf(Change("pla", "123", true)))
         val selection = api.update("person", request)
         assertEquals(selection, api.update("person", request))
-        assertEquals(false, selection.watches["456"]!!.enabled)
-        assertNotNull(db.get(Key("REQUEST", "tpu")))
-        assertFalse(api.sync("person", SyncRequest("tpu", 1)).enabled)
-        assertThrows(Rejected::class.java) {
-            api.update("person", Changes(1, UUID.randomUUID().toString(), listOf(Change("tpu", "456", true))))
-        }
+        assertEquals(sku.label, selection.watches.getValue("123").label)
     }
 }

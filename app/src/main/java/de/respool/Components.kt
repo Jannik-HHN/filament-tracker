@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -49,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import de.respool.data.INTERVAL_MS
 import de.respool.data.Sample
 import de.respool.data.Swatch
 import de.respool.data.Watch
@@ -134,12 +134,10 @@ fun StatusPill(state: StockState, modifier: Modifier = Modifier, text: String = 
 }
 
 // Check continuity on the original samples before skipping the interior of a plateau.
-internal fun chartRuns(samples: List<Sample>, maxGap: Long): List<List<Sample>> {
+internal fun chartRuns(samples: List<Sample>): List<List<Sample>> {
     fun connected(a: Sample, b: Sample): Boolean {
         if (a.quantity == null || b.quantity == null) return false
-        return if (a.slot != null || b.slot != null)
-            a.slot?.plus(de.respool.data.INTERVAL_MS) == b.slot
-        else b.time - a.time <= maxGap
+        return a.slot + INTERVAL_MS == b.slot
     }
 
     val runs = mutableListOf<MutableList<Sample>>()
@@ -173,7 +171,7 @@ internal fun historyWindow(samples: List<Sample>, start: Long, end: Long): List<
 }
 
 @Composable
-fun HistoryChart(samples: List<Sample>, hours: Int, intervalMinutes: Int) {
+fun HistoryChart(samples: List<Sample>, hours: Int) {
     val duration = hours * 3_600_000L
     val now = System.currentTimeMillis()
     val oldest = maxOf(samples.firstOrNull()?.time ?: now, now - 30 * 24 * 3_600_000L)
@@ -187,7 +185,7 @@ fun HistoryChart(samples: List<Sample>, hours: Int, intervalMinutes: Int) {
         Text("Noch keine Messungen in diesem Zeitraum", style = MaterialTheme.typography.bodySmall,
             color = scheme.onSurfaceVariant)
     } else {
-        HistoryPlot(visible, hours, intervalMinutes, end, canPan) { target ->
+        HistoryPlot(visible, hours, end, canPan) { target ->
             pinnedEnd = if (target >= now) null else target.coerceAtLeast(earliestEnd)
         }
     }
@@ -211,10 +209,9 @@ fun HistoryChart(samples: List<Sample>, hours: Int, intervalMinutes: Int) {
 
 @Composable
 private fun HistoryPlot(
-    visible: List<Sample>, hours: Int, intervalMinutes: Int, end: Long, canPan: Boolean,
+    visible: List<Sample>, hours: Int, end: Long, canPan: Boolean,
     onPan: (Long) -> Unit,
 ) {
-    val maxGap = 2L * intervalMinutes * 60 * 1000
     val start = end - hours * 3_600_000L
     val scheme = MaterialTheme.colorScheme
     val currentPan by rememberUpdatedState(onPan)
@@ -228,7 +225,7 @@ private fun HistoryPlot(
     val currentAutoMax by rememberUpdatedState(autoMax)
     var limit by rememberSaveable(hours) { mutableStateOf<Int?>(null) }
     val max = limit ?: autoMax
-    val runs = remember(visible, maxGap) { chartRuns(visible, maxGap) }
+    val runs = remember(visible) { chartRuns(visible) }
     val failures = remember(visible) { visible.filter { it.available == null && it.quantity == null } }
     val line = scheme.primary
     val soldOut = LocalReSpoolColors.current.onSoldOut
