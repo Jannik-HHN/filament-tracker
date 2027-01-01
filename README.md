@@ -3,17 +3,17 @@
 Native Android-App (Kotlin / Jetpack Compose) für den EU-Shop von Bambu Lab.
 Android 8.0 oder neuer. Das Projekt unterstützt lokalen Betrieb und Server-Tracking mit AWS und Firebase Cloud Messaging.
 
-**Wechsel zu ReSpool** · Die neue Android-App-ID `de.respool` führt zu einer separaten Installation. Auswahl und lokale Historie bleiben in der vorherigen App. Wähle die Varianten in ReSpool neu aus. Für Push kannst du das bisherige Firebase-Projekt verwenden und darin [ReSpool als neue Android-App registrieren](docs/server-manuell.md#81-android-und-versandkonto).
+**Wechsel zu ReSpool** · Die neue Android-App-ID `de.respool` führt zu einer separaten Installation. Auswahl und lokale Historie bleiben in der vorherigen App. Wähle die Varianten in ReSpool neu aus. Für Push kannst du das bisherige Firebase-Projekt verwenden und darin [ReSpool als neue Android-App registrieren](docs/server/manuell.md#81-android-und-versandkonto).
 
-[Aufbau und Datenflüsse](docs/architektur.md) · [AWS, Firebase und IAM](docs/diagrams/cloud-iam.svg) · [PlantUML-Quellen](docs/architektur.md#diagramme-bearbeiten)
+[Dokumentation](docs/README.md) · [Aufbau und Datenflüsse](docs/project/architektur.md) · [AWS, Firebase und IAM](docs/project/diagrams/cloud-iam.svg) · [PlantUML-Quellen](docs/project/architektur.md#diagramme-bearbeiten)
 
-[Projektstruktur und Git](docs/projektstruktur.md) · [HTML-Version](docs/projektstruktur.html)
+[Projektstruktur und Git](docs/project/projektstruktur.md) · [HTML-Version](docs/project/projektstruktur.html)
 
 Die [TODO-Liste](docs/TODO.md) dient der Planung und Nachverfolgung offener Aufgaben.
 
 ## Tracking-Gruppen
 
-[Anleitung zum Update von Server und Android-App mit AWS-Kostencheck](docs/gruppen-update.md)
+[Anleitung zum Update von Server und Android-App mit AWS-Kostencheck](docs/server/update.md)
 
 1. Füge über „Filament“ die gewünschten Varianten hinzu, zum Beispiel zwei Farben aus PLA Matte und eine aus PLA Palette. Speichere die Auswahl für jede Produktreihe separat.
 2. Öffne „Gruppen“ und tippe auf „Gruppe erstellen“. Gib der Gruppe einen Namen und markiere mindestens zwei Varianten.
@@ -27,9 +27,9 @@ Die Gruppen funktionieren lokal und im Serverbetrieb. Für bestehende Installati
 
 ## Server-Tracking
 
-[Schritt für Schritt in der AWS-Konsole einrichten](docs/server-manuell.md) · [Offline-Handbuch (HTML, Stand 30.12.2026)](docs/respool-handbuch.html) · [Einrichtung per Skript](docs/server-betrieb.md) · [Architektur](docs/diagrams/architektur.svg) · [Ablauf einer Meldung](docs/diagrams/ablauf.svg) · [Planungsstand](docs/server-tracking-konzept-v2.md)
+[Schritt für Schritt in der AWS-Konsole einrichten](docs/server/manuell.md) · [Offline-Handbuch (HTML, Stand 30.12.2026)](docs/server/respool-handbuch.html) · [Einrichtung per Skript](docs/server/betrieb.md) · [Architektur](docs/project/diagrams/architektur.svg) · [Ablauf einer Meldung](docs/project/diagrams/ablauf.svg) · [Planungsstand](docs/archive/server-tracking-konzept-v2.md)
 
-![Systemarchitektur](docs/diagrams/architektur.svg)
+![Systemarchitektur](docs/project/diagrams/architektur.svg)
 
 - AWS prüft alle zehn Minuten die freigegebenen Familien. Zu Beginn sind 17 von 25 aktiv. Ein Abruf liefert alle Varianten der Familie, unabhängig von der Anzahl angemeldeter Nutzer. Der Admin kann Familien in DynamoDB freigeben oder abschalten.
 - Jedes eingeladene Konto hat eine eigene Auswahl. [Benachrichtigungen im Serverbetrieb](#benachrichtigungen-im-serverbetrieb) gibt es für aktiv verfolgte Varianten, sobald sie wieder verfügbar sind.
@@ -165,7 +165,7 @@ Nach einem erzwungenen App-Stopp muss die App wieder geöffnet werden.
 Ist kein Filament aktiv (alle pausiert oder entfernt), wird keine Hintergrundprüfung geplant
 und das Gerät nicht geweckt; Aktivieren oder neues Auswählen plant sie wieder ein.
 Die App benötigt keine Akku-Ausnahme und keinen permanenten Vordergrunddienst.
-Im [Serverbetrieb](docs/server-betrieb.md) übernimmt AWS die Prüfungen unabhängig vom Handy.
+Im [Serverbetrieb](docs/server/betrieb.md) übernimmt AWS die Prüfungen unabhängig vom Handy.
 
 **Shop-Menge ist nicht Lagerbestand:** Die Produktseite liefert `isSoldOut`,
 `quantityLimitValue` und `maximum`. Das Diagramm zeigt die gemeldete Shop-Menge bzw.
@@ -202,7 +202,7 @@ Die App verwendet weder dessen Daten noch dessen Quellcode.
 
 ## Bauen und installieren
 
-Für alle Module genügt ein JDK 21. [JDK 21 unter Windows in Android Studio einrichten](docs/server-manuell.md#21-projekt-öffnen-und-jdk-21-einrichten).
+Für alle Module genügt ein JDK 21. [JDK 21 unter Windows in Android Studio einrichten](docs/server/manuell.md#21-projekt-öffnen-und-jdk-21-einrichten).
 Der Server erzeugt Java-21-Bytecode für AWS Lambda. `app` und `shared` behalten das JVM-Ziel 17 für Android.
 Für den Build im Terminal unter Linux oder macOS die Pfade an die eigene Installation anpassen.
 

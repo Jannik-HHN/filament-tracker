@@ -14,9 +14,9 @@ Baue im Projektstamm mit JDK 21 das neue Serverpaket.
 
 Das Ergebnis liegt unter `server/build/distributions/respool.zip`. Prüfe vor dem Upload die Umgebungsvariablen von `respool-dispatch` anhand der Tabelle unten.
 
-- **Manuelle Einrichtung mit WIF** – Kopiere das neue ZIP als `respool-dispatch.zip`. Füge die geprüfte `infra/local/google-wif.json` im ZIP direkt neben `lib/` ein. Die [manuelle Anleitung](server-manuell.md) beschreibt in Abschnitt 8.2 auch den erneuten Download bei Google. Belasse das Basisarchiv unverändert.
+- **Manuelle Einrichtung mit WIF** – Kopiere das neue ZIP als `respool-dispatch.zip`. Füge die geprüfte `infra/local/google-wif.json` im ZIP direkt neben `lib/` ein. Die [manuelle Anleitung](manuell.md) beschreibt in Abschnitt 8.2 auch den erneuten Download bei Google. Belasse das Basisarchiv unverändert.
 - **Manuelle Einrichtung mit FCM_PARAMETER** – Verwende das Basisarchiv für alle drei Funktionen.
-- **CloudFormation** – Folge dem [Skriptweg](server-betrieb.md) mit `stop`, `deploy` und nach erfolgreichem Test `start`. Behalte die bisherige Abrufpause bei. Bei WIF übergib beim Deployment `--wif infra/local/google-wif.json`. Das Skript verpackt die Datei selbst. Überspringe den manuellen Upload in Abschnitt 1.
+- **CloudFormation** – Folge dem [Skriptweg](betrieb.md) mit `stop`, `deploy` und nach erfolgreichem Test `start`. Behalte die bisherige Abrufpause bei. Bei WIF übergib beim Deployment `--wif infra/local/google-wif.json`. Das Skript verpackt die Datei selbst. Überspringe den manuellen Upload in Abschnitt 1.
 
 ## 1. Server über die AWS-Konsole aktualisieren
 
@@ -37,7 +37,7 @@ Beim Update auf Gruppenalarme in 0.4.0 bleiben DynamoDB, Cognito, Firebase, IAM-
 
 ## 2. Android aktualisieren
 
-Für den Serverbetrieb prüfe vor dem Build `app/google-services.json` und `app/src/main/assets/cloud.json` wie in [Abschnitt 13 der manuellen Anleitung](server-manuell.md). Baue die Debug-APK mit `./gradlew :app:assembleDebug`.
+Für den Serverbetrieb prüfe vor dem Build `app/google-services.json` und `app/src/main/assets/cloud.json` wie in [Abschnitt 13 der manuellen Anleitung](manuell.md). Baue die Debug-APK mit `./gradlew :app:assembleDebug`.
 
 1. Installiere `app/build/outputs/apk/debug/app-debug.apk` über die bestehende ReSpool-App. Mit ADB geht das per `adb install -r app/build/outputs/apk/debug/app-debug.apk`. Bei einem Signaturkonflikt die App installiert lassen und mit dem ursprünglichen Schlüssel neu bauen. Eine Deinstallation oder ein Downgrade auf die ältere Datenbankversion kann den lokalen Verlauf löschen.
 2. Öffne die App und prüfe **Server-Tracking**, den letzten Abgleich und **Push aktiv**. Erlaube Benachrichtigungen. Öffne die App nach Gruppenänderungen auf weiteren Geräten einmal für den Abgleich.

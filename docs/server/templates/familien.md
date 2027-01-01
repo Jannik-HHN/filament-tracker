@@ -1,6 +1,6 @@
 # 25 Familien für die DynamoDB-Konsole
 
-[Zurück zur manuellen Einrichtung](../server-manuell.md#4-dynamodb) · [Datenquelle](../../infra/families.json)
+[Zurück zur manuellen Einrichtung](../manuell.md#4-dynamodb) · [Datenquelle](../../../infra/families.json)
 
 In der Tabelle `respool` für jeden Block einzeln **Create item → JSON view → DynamoDB JSON** wählen. Den gesamten Editorinhalt durch genau einen Block ersetzen und speichern. Die Überschriften dienen zum Abhaken. Bei vorhandenen Schlüsseln zuerst den bisherigen Eintrag prüfen. Über **Edit item** lässt sich `enabled` später umstellen.
 
@@ -481,4 +481,4 @@ Für die erste Einzelmessung genügt der erste Eintrag. Nach dem Anlegen aller E
 }
 ```
 
-[Weiter mit den Protokollgruppen](../server-manuell.md#5-protokollgruppen)
+[Weiter mit den Protokollgruppen](../manuell.md#5-protokollgruppen)

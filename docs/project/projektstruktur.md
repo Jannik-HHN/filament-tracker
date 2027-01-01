@@ -26,12 +26,17 @@ ReSpool/
 ├── infra/                         AWS-Bereitstellung und Tests
 ├── gradle/wrapper/                Gradle-Startprogramm und Version
 ├── docs/
-│   ├── diagrams/                  PlantUML-Quellen und SVGs
-│   └── manuell/iam/               IAM- und Vertrauensrichtlinien
-└── design/                        Derzeit leer
+│   ├── README.md                  Wegweiser zur Dokumentation
+│   ├── TODO.md                    Offene Aufgaben
+│   ├── server/                    Einrichtung, Betrieb und Updates
+│   │   └── templates/             Cloud-Konfiguration und IAM-Richtlinien
+│   ├── project/                   Architektur und Projektstruktur
+│   │   └── diagrams/              PlantUML-Quellen und SVGs
+│   └── archive/                   Frühere Serverkonzepte
+└── gradlew                        Gradle-Startskript für Unix
 ```
 
-Der Baum zeigt die Arbeitsstruktur. Bei einem frischen Klon fehlen die beiden lokalen JSON-Dateien, leere Verzeichnisse und die unten aufgeführten Build-Ausgaben.
+Der Baum zeigt die Arbeitsstruktur. Bei einem frischen Klon fehlen die lokalen Konfigurationsdateien, leere Verzeichnisse und die unten aufgeführten Build-Ausgaben.
 
 ## 2. Wo ändere ich was?
 
@@ -44,7 +49,7 @@ Der Baum zeigt die Arbeitsstruktur. Bei einem frischen Klon fehlen die beiden lo
 | Backend | In `server/` verbindet `Handlers.kt` Lambda mit Anwendungscode und prüft Tokens. `Api.kt` verwaltet Kontodaten und Synchronisation, `Polling.kt` misst Bestände, `Dispatch.kt` versendet per FCM. `Database.kt` kapselt DynamoDB. |
 | Bereitstellung | `infra/stack.py` erzeugt das CloudFormation-Template. `deploy.py` installiert Funktionen und Zeitpläne. `families.json` enthält die Startkonfiguration der Produktfamilien. `requirements.txt` und `test_infra.py` gehören zur Python-Umgebung und deren Tests. |
 | Build | `settings.gradle.kts` bindet Module ein. Das zentrale `build.gradle.kts` legt Plugins fest, die drei modulspezifischen Dateien konfigurieren Abhängigkeiten und Aufgaben. `gradle.properties` enthält gemeinsame Einstellungen. |
-| Dokumentation | `README.md` ist der Einstieg. Unter `docs/` liegen Architektur, Serverbetrieb, manuelle Einrichtung, Gruppenupdate, Planung und Konzepte. `manuell/cloud.example.json` und `manuell/iam/` liefern Vorlagen mit Platzhaltern. |
+| Dokumentation | `README.md` ist der Einstieg. Unter `docs/` liegen Architektur, Serverbetrieb, manuelle Einrichtung, Updates, Planung und Konzepte. `server/templates/cloud.example.json` und `server/templates/iam/` liefern Vorlagen mit Platzhaltern. |
 
 ## 3. Was entsteht automatisch?
 
@@ -75,7 +80,7 @@ Die folgenden Regeln ergänzen die automatisch erzeugten Dateien aus Abschnitt 3
 | `infra/*service-account*.json` | Kann private Google-Dienstkontoschlüssel enthalten. Solche Schlüssel geschützt außerhalb des Repositorys verwahren. |
 | `*.tfstate*` | Vorsorglicher Ausschluss für Terraform-Zustand und Sicherungen, die sensible Werte enthalten können. Dieses Projekt verwendet CloudFormation. |
 
-**Grenzen der Regeln** – Git ignoriert Dateien namens `google-wif.json`. Beliebig benannte private Schlüssel oder `.aws/credentials` werden von diesen Mustern nicht generell erfasst. Eine WIF-Konfiguration enthält normalerweise keinen privaten Schlüssel, verweist aber auf die konkrete Cloud-Umgebung. Die aktuell leeren Ordner `.agents/`, `.aws/`, `.codex/` und `design/` sind hier keine Gradle-Module. Git erfasst leere Ordner nicht. `.git/` enthält die lokale Repository-Verwaltung einschließlich Historie.
+**Grenzen der Regeln** – Git ignoriert Dateien namens `google-wif.json`. Beliebig benannte private Schlüssel oder `.aws/credentials` werden von diesen Mustern nicht generell erfasst. Eine WIF-Konfiguration enthält normalerweise keinen privaten Schlüssel, verweist aber auf die konkrete Cloud-Umgebung. Git erfasst leere Ordner nicht. `.git/` enthält die lokale Repository-Verwaltung einschließlich Historie.
 
 ## 5. Was gehört ins Repository?
 

@@ -11,7 +11,7 @@ val appId = "de.respool"
 // A local build must not embed Firebase settings from an earlier app registration.
 if (file("src/main/assets/cloud.json").exists()) {
     check(file("google-services.json").isFile) {
-        "ReSpool cloud builds require app/google-services.json for $appId. See docs/server-manuell.md § 8.1."
+        "ReSpool cloud builds require app/google-services.json for $appId. See docs/server/manuell.md § 8.1."
     }
     apply(plugin = "com.google.gms.google-services")
 }

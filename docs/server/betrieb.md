@@ -1,16 +1,16 @@
 # ReSpool einrichten und betreiben
 
-**Manuelle Einrichtung gewünscht?** Die [Schritt-für-Schritt-Anleitung für die Konsole](server-manuell.md) enthält alle IAM-Richtlinien, DynamoDB-Einträge und Prüfungen. Die folgenden Skriptbefehle setzen eine separate, von CloudFormation verwaltete Installation voraus. Beide Wege für dieselben Ressourcen getrennt halten.
+**Manuelle Einrichtung gewünscht?** Die [Schritt-für-Schritt-Anleitung für die Konsole](manuell.md) enthält alle IAM-Richtlinien, DynamoDB-Einträge und Prüfungen. Die folgenden Skriptbefehle setzen eine separate, von CloudFormation verwaltete Installation voraus. Beide Wege für dieselben Ressourcen getrennt halten.
 
 **Stand im Repository** · Server und Android-Client sind für die Einrichtung vorbereitet. Ein normaler Build ohne Cloud-Dateien läuft lokal. Es wurden weder ein Cloud-Konto eingerichtet noch Zeitpläne aktiviert. Die Anleitung gilt für eine einzelne Installation pro AWS-Konto in Frankfurt und für Android-Geräte mit Google Play-Diensten.
 
-[Architektur](diagrams/architektur.svg) · [Beispielablauf](diagrams/ablauf.svg) · [Ausgangskonzept](server-tracking-konzept-v2.md) · [17 aktive Familien](../infra/families.json)
+[Architektur](../project/diagrams/architektur.svg) · [Beispielablauf](../project/diagrams/ablauf.svg) · [Ausgangskonzept](../archive/server-tracking-konzept-v2.md) · [17 aktive Familien](../../infra/families.json)
 
-![Systemarchitektur mit Prüfung, API, Versand und Android](diagrams/architektur.svg)
+![Systemarchitektur mit Prüfung, API, Versand und Android](../project/diagrams/architektur.svg)
 
 ## 1. Was ohne Zugang funktioniert
 
-Aus dem Projektverzeichnis mit [JDK 21](server-manuell.md#21-projekt-öffnen-und-jdk-21-einrichten), Android SDK 35 und Python 3.11 oder neuer ausführen. Für die Abhängigkeiten ist beim ersten Mal Internet erforderlich. Die folgenden Befehle legen keine Cloud-Ressourcen an.
+Aus dem Projektverzeichnis mit [JDK 21](manuell.md#21-projekt-öffnen-und-jdk-21-einrichten), Android SDK 35 und Python 3.11 oder neuer ausführen. Für die Abhängigkeiten ist beim ersten Mal Internet erforderlich. Die folgenden Befehle legen keine Cloud-Ressourcen an.
 
 ```bash
 ./gradlew :shared:test :server:test :server:lambdaZip :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
@@ -31,7 +31,7 @@ java -Djava.library.path=./DynamoDBLocal_lib -jar DynamoDBLocal.jar -inMemory -s
 
 Dann im Projekt `DYNAMODB_LOCAL=1 ./gradlew :server:test` ausführen und den temporären Dienst beenden. Der Integrationstest richtet fünf parallele Testkonten mit unterschiedlichen Farben ein und prüft, dass jedes Konto nur die eigenen Messungen und Meldungen erhält. Die Tests simulieren den Push-Anbieter. Ein echtes Telefon und die eingerichteten Cloud-Dienste sind für die endgültige Abnahme erforderlich.
 
-Falls der Offline-Check eine vorhandene Datei mit einem anderen Android-Paket meldet, registriere `de.respool` wie in [Abschnitt 8.1](server-manuell.md#81-android-und-versandkonto) und lade die Konfiguration neu herunter. Der lokale Android-Build funktioniert auch vor diesem Schritt.
+Falls der Offline-Check eine vorhandene Datei mit einem anderen Android-Paket meldet, registriere `de.respool` wie in [Abschnitt 8.1](manuell.md#81-android-und-versandkonto) und lade die Konfiguration neu herunter. Der lokale Android-Build funktioniert auch vor diesem Schritt.
 
 Mit `python infra/deploy.py check --firebase-project my-firebase-project` lässt sich zusätzlich prüfen, ob eine vorhandene `app/google-services.json` zum Android-Paket und zum gewünschten Projekt passt. Auch dieser Befehl arbeitet offline. Die Android-Konfiguration allein aktiviert das Server-Tracking noch nicht.
 
@@ -39,7 +39,7 @@ Mit `python infra/deploy.py check --firebase-project my-firebase-project` lässt
 
 **Erst die folgenden Schritte verwenden echte Konten.** Der Stack umfasst eine provisionierte DynamoDB-Standardtabelle mit 20 RCU und 20 WCU, Cognito Essentials, einen Identity Pool, IAM-Rollen, CloudWatch-Logs und Alarme, ein SNS-Thema ausschließlich für Betriebs-E-Mails und ein kontoweites Kostenbudget. Dazu kommen drei Lambda-Funktionen mit jeweils 512 MiB und zwei standardmäßig ausgeschaltete Scheduler-Regeln. Die ZIP-Datei wird direkt hochgeladen. Die Funktionen liegen außerhalb eines eigenen VPC. Keine feste Server-IP und kein NAT Gateway erforderlich.
 
-1. AWS-Konto, verfügbare Freikontingente, Region und Shop-Nutzungsbedingungen prüfen. Keine regelmäßigen Abrufe bei fehlender Freigabe. Die [Kostenschätzung](server-tracking-konzept-v2.md#7-kapazität-und-kosten) ist ein Modell. Zusätzliche Abfragen beim Erstabgleich oder umfangreiche Abos erhöhen die API-Nutzung. Die Budgetwarnung ist keine Ausgabensperre. Die lokale Testdatenbank bildet die AWS-Kapazitätsgrenzen nicht nach. Die API liest auch die Historie konsistent. Die Leselast kann daher höher liegen als im Rechenbeispiel mit späterer Konsistenz.
+1. AWS-Konto, verfügbare Freikontingente, Region und Shop-Nutzungsbedingungen prüfen. Keine regelmäßigen Abrufe bei fehlender Freigabe. Die [Kostenschätzung](../archive/server-tracking-konzept-v2.md#7-kapazität-und-kosten) ist ein Modell. Zusätzliche Abfragen beim Erstabgleich oder umfangreiche Abos erhöhen die API-Nutzung. Die Budgetwarnung ist keine Ausgabensperre. Die lokale Testdatenbank bildet die AWS-Kapazitätsgrenzen nicht nach. Die API liest auch die Historie konsistent. Die Leselast kann daher höher liegen als im Rechenbeispiel mit späterer Konsistenz.
 2. [AWS CLI mit SSO](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html) einrichten. Ein Betreiberprofil mit Rechten für CloudFormation, die genannten Ressourcen, IAM PassRole, Lambda, Scheduler und Budgets verwenden. Keine AWS-Schlüssel in die App oder das Repository schreiben. Die AWS-Konto-ID für die folgenden Befehle bewusst aus dem gewünschten Konto übernehmen. Bei Abweichung vom aktuellen Profil bricht das Skript ab.
 3. In der [Firebase-Konsole](https://console.firebase.google.com/) eine Android-App für `de.respool` registrieren. Die Datei `google-services.json` unter `app/google-services.json` ablegen. Die FCM HTTP v1 API aktivieren und einen gesonderten Dienstaccount mit der Rolle [Firebase Cloud Messaging API Admin](https://firebase.google.com/docs/cloud-messaging/send/v1-api) für dieses Projekt anlegen. Google Analytics wird nicht benötigt. FCM verwendet die [registrierte Firebase Installation ID](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids).
 4. Android installiert `de.respool` als eigene App. Die lokale Auswahl und Historie der Vorgänger-App bleiben dort. Wähle die Filamente in ReSpool erneut aus. Für spätere Updates von ReSpool denselben Android-Signaturschlüssel verwenden. Eine Deinstallation löscht die lokale Historie. Kein Downgrade auf eine App mit älterem Datenbankschema.
@@ -91,7 +91,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## 5. Regelbetrieb, Kontrolle und Stopp
 
-Die [Update-Anleitung für Server und Android](gruppen-update.md) erklärt den Paketbau, die Auswahl des Versandpakets und die Kontrolle nach dem Update.
+Die [Update-Anleitung für Server und Android](update.md) erklärt den Paketbau, die Auswahl des Versandpakets und die Kontrolle nach dem Update.
 
 ```bash
 python infra/deploy.py start --account "$ACCOUNT"
@@ -100,13 +100,13 @@ python infra/deploy.py stop --account "$ACCOUNT"
 
 Die Befehle sind getrennte Aktionen. `start` aktiviert Prüfung und Versand sowie die Alarmierung bei zwei Zehn-Minuten-Intervallen ohne eine einzige erfolgreiche Familienmessung. Wenn alle Familien pausieren sollen, auch die Zeitpläne stoppen. `stop` deaktiviert beide Zeitpläne und entfernt den zugehörigen Alarm. Bereits laufende Aufrufe können noch enden. API, Datenbank und Benutzer bleiben bestehen. Vor Updates zuerst stoppen, das ZIP neu bauen, erneut bereitstellen und danach bewusst starten. Die Deployment-Routine setzt die Zeitpläne am Ende auf „aus“.
 
-![Aufzeichnung eines Wechsels und Zustellung an Anna](diagrams/ablauf.svg)
+![Aufzeichnung eines Wechsels und Zustellung an Anna](../project/diagrams/ablauf.svg)
 
 **Abnahme im Pilotbetrieb**
 
 - Mit zwei Konten eine gemeinsame und eine unterschiedliche Variante auswählen. Ein Nutzer pausiert die gemeinsame Variante. Synchronisierung und Diagramme nach erzwungenem Prozessende, WLAN-Ausfall und erneutem Öffnen prüfen. Zusätzlich mit fünf parallelen Sitzungen testen.
 - Auf einem Testgerät bei gesperrtem Bildschirm und optional mit `adb shell dumpsys deviceidle force-idle` einen tatsächlichen Wechsel oder in einer getrennten Testumgebung eine kontrollierte Testmeldung prüfen. Danach `adb shell dumpsys deviceidle unforce`. Das Antippen muss die korrekte Variante öffnen. Kein öffentlich erreichbarer Testversand.
-- Bei Ausverkauf, fehlender Berechtigung und abgelaufenen Nachrichten darf kein neuer Push erscheinen. Die Zehn-Minuten-Frist ab der Messung gilt nur für die Zustellung. [Bereits angezeigte Benachrichtigungen](../README.md#benachrichtigungen-im-serverbetrieb) bleiben ohne Zeitlimit sichtbar und werden bei erkanntem Ausverkauf beim nächsten App-Abgleich entfernt. FCM-Annahme beweist keine Zustellung. Nach einem erzwungenen App-Stopp oder bei einem offline gebliebenen Gerät kann die Meldung ausfallen.
+- Bei Ausverkauf, fehlender Berechtigung und abgelaufenen Nachrichten darf kein neuer Push erscheinen. Die Zehn-Minuten-Frist ab der Messung gilt nur für die Zustellung. [Bereits angezeigte Benachrichtigungen](../../README.md#benachrichtigungen-im-serverbetrieb) bleiben ohne Zeitlimit sichtbar und werden bei erkanntem Ausverkauf beim nächsten App-Abgleich entfernt. FCM-Annahme beweist keine Zustellung. Nach einem erzwungenen App-Stopp oder bei einem offline gebliebenen Gerät kann die Meldung ausfallen.
 - Mindestens 48 Stunden beobachten. In den Loggruppen `/aws/lambda/respool-*` die Fehler, abgebrochenen Läufe und Zeiten prüfen. Ziel sind mindestens 99 % erfolgreiche Messungen je aktiver Familie. Bei 429 gilt die Shop-Wartezeit, bei 403 pausiert der Poller mindestens einen Tag. Vor einer Ausweitung erst Ursache und Freigabe klären.
 - CloudWatch-Alarme überwachen Funktionsfehler, wiederholte Abruffehler, ausgelassene Familien, Versandfehler, Rückstau und Schreibdrosselung. Das kontoweite Budget warnt ab mehr als 0,10 USD tatsächlichen Kosten. Freikontingent und Verbrauch aller Dienste separat überwachen. Zur Monatsprognose die Summe der Lambda-Dauern in Sekunden je Funktion mit 0,5 GB multiplizieren und auf die Monatslänge hochrechnen. Bei 75 % der verfügbaren GB-s Familien reduzieren. Bei 90 % Zeitpläne prüfen und gegebenenfalls stoppen. Diese zwei Schwellen erfordern eine Entscheidung des Betreibers.
 - Bei einem Kundenwunsch liegt unter `REQUEST` eine Zeile mit dem Slug. Zur Freigabe in `FAMILY_CONFIG` das Feld `enabled` auf true ändern. Neue Familien nur nach Prüfung des EU-Produktlinks mit gültigem Slug und Namen anlegen. Nach Deaktivierung bleibt die Historie bis zum Ablauf verfügbar. Die nächste Freigabe setzt einen neuen Ausgangswert.
@@ -116,9 +116,9 @@ Die Befehle sind getrennte Aktionen. `start` aktiviert Prüfung und Versand sowi
 
 | Pfad | Inhalt |
 |---|---|
-| [shared](../shared/src/main/kotlin/de/respool/data) | Parser, Variantenmodell, API-Vertrag, Interpretation der Messwerte |
-| [server](../server/src/main/kotlin/de/respool/server) | Java-21-Lambda-Einstiegspunkte, Abruf mit Brotli und gzip, Transaktionen, Sync und Push |
-| [CloudClient.kt](../app/src/main/java/de/respool/CloudClient.kt) | AppAuth, Android Keystore, Identitätspool und signierte HTTP-Anfragen |
-| [CloudTracking.kt](../app/src/main/java/de/respool/CloudTracking.kt) | Gerätebindung, Umstellung, FCM, Cache und abgekoppelte Anzeige |
-| [stack.py](../infra/stack.py) und [deploy.py](../infra/deploy.py) | Infrastrukturvorlage, Direkt-Upload, Zeitpläne, Nutzerverwaltung |
-| [families.json](../infra/families.json) | Startwerte für 25 Familien, davon 17 aktiv |
+| [shared](../../shared/src/main/kotlin/de/respool/data) | Parser, Variantenmodell, API-Vertrag, Interpretation der Messwerte |
+| [server](../../server/src/main/kotlin/de/respool/server) | Java-21-Lambda-Einstiegspunkte, Abruf mit Brotli und gzip, Transaktionen, Sync und Push |
+| [CloudClient.kt](../../app/src/main/java/de/respool/CloudClient.kt) | AppAuth, Android Keystore, Identitätspool und signierte HTTP-Anfragen |
+| [CloudTracking.kt](../../app/src/main/java/de/respool/CloudTracking.kt) | Gerätebindung, Umstellung, FCM, Cache und abgekoppelte Anzeige |
+| [stack.py](../../infra/stack.py) und [deploy.py](../../infra/deploy.py) | Infrastrukturvorlage, Direkt-Upload, Zeitpläne, Nutzerverwaltung |
+| [families.json](../../infra/families.json) | Startwerte für 25 Familien, davon 17 aktiv |

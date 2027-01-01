@@ -12,7 +12,7 @@
 
 [Vorbereitung](#1-vorbereitung) · [Kosten](#3-kosten-und-betriebsmeldungen) · [Tabelle](#4-dynamodb) · [Rollen](#6-iam-rollen) · [Cognito](#7-cognito) · [Google](#8-firebase-und-google-cloud) · [Lambda](#9-lambda) · [Zeitpläne](#10-eventbridge-scheduler) · [Alarme](#11-cloudwatch) · [Test](#12-einzeltest) · [App](#13-android) · [Start](#14-start-und-abnahme) · [Betrieb](#15-betrieb) · [Fehlersuche](#16-fehlersuche)
 
-![Systemarchitektur von ReSpool](diagrams/architektur.svg)
+![Systemarchitektur von ReSpool](../project/diagrams/architektur.svg)
 
 ## 1. Vorbereitung
 
@@ -95,9 +95,9 @@ MFA bedeutet, dass AWS zusätzlich zum Passwort zum Beispiel einen wechselnden C
 
 | In AWS zu vergebender Richtlinienname | Zum Kopieren öffnen | Wann brauchst du das? |
 |---|---|---|
-| `ReSpoolOperations` | [operations.json](manuell/iam/operations.json) | Dauerhaft. Tabellennamen in Frankfurt sehen, die ReSpool-Tabelle finden, Familien anlegen und ändern, Freigabeanfragen lesen. |
-| `ReSpoolSetupIAM` | [setup-iam.json](manuell/iam/setup-iam.json) | Vorübergehend. Rollen für ReSpool einrichten und passenden Diensten zuordnen, Kosten einsehen, Budgets verwalten und bei Bedarf CloudShell für 7.2 nutzen. |
-| `ReSpoolSetupServices` | [setup-services.json](manuell/iam/setup-services.json) | Vorübergehend. Tabelle, Cognito, Funktionen, Protokolle, Alarme, SNS und Zeitpläne einrichten, App-Konten einladen und die Ergebnisse prüfen. |
+| `ReSpoolOperations` | [operations.json](templates/iam/operations.json) | Dauerhaft. Tabellennamen in Frankfurt sehen, die ReSpool-Tabelle finden, Familien anlegen und ändern, Freigabeanfragen lesen. |
+| `ReSpoolSetupIAM` | [setup-iam.json](templates/iam/setup-iam.json) | Vorübergehend. Rollen für ReSpool einrichten und passenden Diensten zuordnen, Kosten einsehen, Budgets verwalten und bei Bedarf CloudShell für 7.2 nutzen. |
+| `ReSpoolSetupServices` | [setup-services.json](templates/iam/setup-services.json) | Vorübergehend. Tabelle, Cognito, Funktionen, Protokolle, Alarme, SNS und Zeitpläne einrichten, App-Konten einladen und die Ergebnisse prüfen. |
 
 **Reichweite** · Diese Vorlagen sind für dich als vertrauenswürdigen Eigentümer des privaten Kontos gedacht. Die Familienrichtlinie kann ganze Zeilen unter `FAMILY_CONFIG` schreiben, also auch Namen oder Slugs. Sie darf keine persönlichen Abos oder Geräte lesen. Während der Einrichtung sind die Rechte umfangreicher. Einige Lese- und Budgetrechte gelten kontoweit, Cognito-Verwaltung kann weitere Pools in Frankfurt betreffen. Wer die Rollenrichtlinien und den Lambda-Code ändern darf, kann sich indirekt weitergehenden Zugriff verschaffen. Die Vorlagen bilden keine sichere Trennung für fremde Administratoren. Die Namen der Aktionen und die Struktur sind offline geprüft. Je nach Konsolenansicht und Kontoeinstellungen können einzelne zusätzliche Berechtigungen nötig sein. In 1.8 findest du die Prüfschritte. Bei einem geteilten oder geschäftlich genutzten Konto zuerst die Kontoverwaltung einbeziehen.
 
@@ -173,7 +173,7 @@ Für den nächsten Abschnitt reicht die AWS-Kontonummer. Die restlichen Werte en
 | `PROJECT_NUMBER` | dieselbe Seite | numerische Google-Projektnummer |
 | `SERVICE_ACCOUNT` | Google Cloud → IAM & Admin → Service Accounts | vollständige Dienstkonto-E-Mail |
 
-**Wichtig für spätere Updates** · Diese Einrichtung hat keinen CloudFormation-Stack. Die [automatisierte Variante](server-betrieb.md) liest Stack-Ausgaben und verwaltet zum Teil dieselben Namen. Verwende für diese manuelle Installation auch für Einladungen, Start, Stopp und Updates die Konsole. Ein späterer Wechsel erfordert eine geplante Übernahme der bestehenden Ressourcen.
+**Wichtig für spätere Updates** · Diese Einrichtung hat keinen CloudFormation-Stack. Die [automatisierte Variante](betrieb.md) liest Stack-Ausgaben und verwaltet zum Teil dieselben Namen. Verwende für diese manuelle Installation auch für Einladungen, Start, Stopp und Updates die Konsole. Ein späterer Wechsel erfordert eine geplante Übernahme der bestehenden Ressourcen.
 
 ## 2. Lokales Paket
 
@@ -218,7 +218,7 @@ Du brauchst für alle drei Module nur **ein vollständiges JDK 21**. Der Server 
 ```
 
 3. Öffne `server/build/distributions/respool.zip` im Archivmanager. Auf oberster Ebene liegt `lib/`, darin unter anderem `server.jar` und die weiteren JARs. Dieses Archiv ist der Server. Du lädst es später für Prüfung und API hoch. Der Versand bekommt je nach Google-Konfiguration eine eigene Kopie.
-4. Lege außerhalb des Repositorys einen Arbeitsordner für die angepassten [IAM-Vorlagen](manuell/iam), die spätere Google-Konfiguration und eine Kopie des ZIPs an. Öffne JSON-Dateien mit einem Texteditor. Die Dateien `operations.json` und `setup-*.json` kennst du aus Abschnitt 1.6. Die übrigen Vorlagen verwendest du für die Rollen ab Abschnitt 6. Ersetze in den Rollen-Kopien **alle** Vorkommen von `ACCOUNT_ID`. `IDENTITY_POOL_ID` folgt in Abschnitt 7. Belasse die Anführungszeichen.
+4. Lege außerhalb des Repositorys einen Arbeitsordner für die angepassten [IAM-Vorlagen](templates/iam), die spätere Google-Konfiguration und eine Kopie des ZIPs an. Öffne JSON-Dateien mit einem Texteditor. Die Dateien `operations.json` und `setup-*.json` kennst du aus Abschnitt 1.6. Die übrigen Vorlagen verwendest du für die Rollen ab Abschnitt 6. Ersetze in den Rollen-Kopien **alle** Vorkommen von `ACCOUNT_ID`. `IDENTITY_POOL_ID` folgt in Abschnitt 7. Belasse die Anführungszeichen.
 5. Prüfe die vorhandene `app/google-services.json` lokal. Die Felder `project_info.project_id` und `client[].client_info.android_client_info.package_name` müssen zum gewählten Projekt und `de.respool` passen. Falls die Datei fehlt oder nur den früheren Paketnamen enthält, lade sie in Abschnitt 8.1 neu herunter. Ändere den Paketnamen in der Datei niemals von Hand.
 
 Gradle erstellt hier ausschließlich lokale Dateien. Du brauchst weder eine installierte AWS CLI noch einen laufenden Deployment-Prozess. Unter Windows heißt der Wrapper `gradlew.bat`.
@@ -227,7 +227,7 @@ Gradle erstellt hier ausschließlich lokale Dateien. Du brauchst weder eine inst
 
 **Angemeldet als** `respool-operator` mit den drei Richtlinien aus 1.6. Ab jetzt legst du die Betriebsressourcen in deinem bestehenden Konto an. Sieh unter [Billing and Cost Management](https://console.aws.amazon.com/cost-management/) → **Free Tier** und **Bills** nach, welche Kontingente schon belegt sind. Prüfe bei neueren Konten auch Plan, Guthaben und Ablaufdatum im [AWS-Kontomodell](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier.html).
 
-Die Tabelle reserviert 20 der laut [DynamoDB-Preisseite](https://aws.amazon.com/dynamodb/pricing/) im entsprechenden Freikontingent enthaltenen 25 Lese- und 25 Schreibeinheiten. Die Konfiguration verwendet fünf eigene CloudWatch-Metriken und neun Standardalarme. Prüfe die verbleibenden [CloudWatch-Kontingente](https://aws.amazon.com/cloudwatch/pricing/) und das [Kostenmodell des Projekts](server-tracking-konzept-v2.md#7-kapazität-und-kosten). Ein bereits genutztes Konto kann schon bei der Einrichtung über einer Grenze liegen.
+Die Tabelle reserviert 20 der laut [DynamoDB-Preisseite](https://aws.amazon.com/dynamodb/pricing/) im entsprechenden Freikontingent enthaltenen 25 Lese- und 25 Schreibeinheiten. Die Konfiguration verwendet fünf eigene CloudWatch-Metriken und neun Standardalarme. Prüfe die verbleibenden [CloudWatch-Kontingente](https://aws.amazon.com/cloudwatch/pricing/) und das [Kostenmodell des Projekts](../archive/server-tracking-konzept-v2.md#7-kapazität-und-kosten). Ein bereits genutztes Konto kann schon bei der Einrichtung über einer Grenze liegen.
 
 ### 3.1 Kostenwarnung per E-Mail
 
@@ -252,7 +252,7 @@ SNS verschickt Betriebswarnungen. Filamentmeldungen gehen später ausschließlic
 2. **Customize settings** wählen. Tabellenklasse **DynamoDB Standard**, Kapazitätsmodus **Provisioned**. Für **Read capacity** und **Write capacity** jeweils **Auto scaling** ausschalten und den festen Wert **20** eintragen. Prüfe beide Werte in der Vorschau. [AWS zur Kapazitätseinstellung](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/AutoScaling.Console.html)
 3. AWS-eigene Standardverschlüsselung beibehalten, **Deletion protection** einschalten. Keine sekundären Indizes, Replikate, Streams oder kostenpflichtige Wiederherstellung einrichten. **Create table**, Status **Active** abwarten. Ohne zusätzliche Sicherung kannst du versehentlich gelöschte Messwerte nicht wiederherstellen.
 4. Tabelle öffnen → **Additional settings → Time to Live (TTL) → Turn on**. Attribut `expiresAt` exakt so eingeben und bestätigen. Der Server speichert dort Unix-Sekunden. Die automatische Löschung erfolgt zeitversetzt. Die App fragt 30 Tage ab, Messblöcke laufen 35 Tage nach Tagesende ab. [TTL einrichten](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/time-to-live-ttl-how-to.html)
-5. **Explore table items** öffnen, die Tabelle auswählen und **Create item** anklicken. Zum Einstieg nur PLA Basic anlegen. Entweder diese vier Felder im Formular eintragen oder den ersten Block aus den [25 Kopiervorlagen](manuell/familien.md) im Modus **DynamoDB JSON** einsetzen.
+5. **Explore table items** öffnen, die Tabelle auswählen und **Create item** anklicken. Zum Einstieg nur PLA Basic anlegen. Entweder diese vier Felder im Formular eintragen oder den ersten Block aus den [25 Kopiervorlagen](templates/familien.md) im Modus **DynamoDB JSON** einsetzen.
 
 | Attribut | Typ | Wert |
 |---|---|---|
@@ -263,7 +263,7 @@ SNS verschickt Betriebswarnungen. Filamentmeldungen gehen später ausschließlic
 
 6. **Create item** bestätigen. Unter **Explore table items → Query** als Partition Key `FAMILY_CONFIG` eingeben, den Sort Key offen lassen und **Run** wählen. Genau ein Eintrag mit einem echten Boolean muss erscheinen. Der Text `"true"` würde die Familie nicht freischalten.
 
-Für den ersten Test bleibt es bei diesem Eintrag. Wer alle Familien direkt anlegen möchte, verwendet die übrigen 24 Blöcke schon jetzt. Der erste Abruf prüft dann alle 17 aktiven Familien. Die Datei [families.json](../infra/families.json) ist die fachliche Liste. In DynamoDB kommt jede Familie in ein eigenes Item.
+Für den ersten Test bleibt es bei diesem Eintrag. Wer alle Familien direkt anlegen möchte, verwendet die übrigen 24 Blöcke schon jetzt. Der erste Abruf prüft dann alle 17 aktiven Familien. Die Datei [families.json](../../infra/families.json) ist die fachliche Liste. In DynamoDB kommt jede Familie in ein eigenes Item.
 
 ## 5. Protokollgruppen
 
@@ -283,10 +283,10 @@ Eine Vertrauensrichtlinie legt fest, **wer die Rolle annehmen darf**. Die Berech
 
 | Rollenname | Vertrauensrichtlinie | Berechtigungsrichtlinie | Zweck |
 |---|---|---|---|
-| `respool-poll` | [lambda-trust.json](manuell/iam/lambda-trust.json) | [poll.json](manuell/iam/poll.json) | Messungen, Katalog und Versandaufträge speichern |
-| `respool-dispatch` | [lambda-trust.json](manuell/iam/lambda-trust.json) | [dispatch.json](manuell/iam/dispatch.json) | Empfänger prüfen und Aufträge quittieren |
-| `respool-api` | [lambda-trust.json](manuell/iam/lambda-trust.json) | [api.json](manuell/iam/api.json) | Auswahl, Geräte, Freigabeanfragen und Abgleich verwalten |
-| `respool-scheduler` | [scheduler-trust.json](manuell/iam/scheduler-trust.json) | [scheduler.json](manuell/iam/scheduler.json) | Nur Prüfung und Versand aufrufen |
+| `respool-poll` | [lambda-trust.json](templates/iam/lambda-trust.json) | [poll.json](templates/iam/poll.json) | Messungen, Katalog und Versandaufträge speichern |
+| `respool-dispatch` | [lambda-trust.json](templates/iam/lambda-trust.json) | [dispatch.json](templates/iam/dispatch.json) | Empfänger prüfen und Aufträge quittieren |
+| `respool-api` | [lambda-trust.json](templates/iam/lambda-trust.json) | [api.json](templates/iam/api.json) | Auswahl, Geräte, Freigabeanfragen und Abgleich verwalten |
+| `respool-scheduler` | [scheduler-trust.json](templates/iam/scheduler-trust.json) | [scheduler.json](templates/iam/scheduler.json) | Nur Prüfung und Versand aufrufen |
 
 Wiederhole den folgenden Ablauf **viermal**, einmal pro Tabellenzeile.
 
@@ -328,8 +328,8 @@ Cognito hat hier zwei Aufgaben. Der **User Pool** meldet Personen an und stellt 
 2. Im Cognito-Assistenten unter „Configure permissions“ für authentifizierte Nutzer **Create a new IAM role** wählen. Name `respool-phone`. Die Rolle muss vorher noch nicht in IAM vorhanden sein. Falls nur „Customize“ erscheint, öffne diese Option, um die Rollenauswahl zu prüfen. Diese Rolle ist ausschließlich für diesen Identity Pool bestimmt. Die spätere Pool-ID ist für ihre Vertrauensrichtlinie erforderlich.
 3. Den User Pool und genau den **Android-Client** aus 7.1 auswählen. **Role settings → Use default role** wählen. Keine Attributzuordnungen erforderlich. Falls **Server-side token check** angeboten wird, einschalten.
 4. Name `respool`. **Classic flow / Basic flow** auslassen. Zusammenfassung prüfen und erstellen. Die **Identity pool ID** inklusive `eu-central-1:` kopieren.
-5. IAM → **Roles → respool-phone → Trust relationships**. Falls die Rolle fehlt, öffne in Cognito „Identity pools → respool → User access“ und prüfe die zugewiesene Rolle für angemeldete Nutzer. Suche in IAM unter „Roles“ nach dem tatsächlichen Namen. Bei abweichendem Namen zuerst die Zuordnung und die Berechtigungen prüfen. Keine gemeinsam genutzte Rolle ändern. Mit [phone-trust.json](manuell/iam/phone-trust.json) vergleichen. `IDENTITY_POOL_ID` durch die gesamte gerade kopierte ID ersetzen. `aud` muss auf diesen Pool und `amr` auf `authenticated` beschränkt sein. Falls nötig über **Edit trust policy** korrigieren.
-6. Unter **Permissions** wie in Abschnitt 6 die Inline-Policy [phone.json](manuell/iam/phone.json) mit ersetzter `ACCOUNT_ID` als `ReSpoolPhone` anlegen. Prüfe bei dieser eigens erstellten Rolle, ob der Assistent weitere Standardberechtigungen eingetragen hat. Entferne hier entbehrliche, automatisch erstellte Rechte für andere Dienste. Übrig bleiben die zwei an die API-URL gebundenen Lambda-Rechte. Die Rolle darf weder Datenbankeinträge lesen noch den Prüfer starten.
+5. IAM → **Roles → respool-phone → Trust relationships**. Falls die Rolle fehlt, öffne in Cognito „Identity pools → respool → User access“ und prüfe die zugewiesene Rolle für angemeldete Nutzer. Suche in IAM unter „Roles“ nach dem tatsächlichen Namen. Bei abweichendem Namen zuerst die Zuordnung und die Berechtigungen prüfen. Keine gemeinsam genutzte Rolle ändern. Mit [phone-trust.json](templates/iam/phone-trust.json) vergleichen. `IDENTITY_POOL_ID` durch die gesamte gerade kopierte ID ersetzen. `aud` muss auf diesen Pool und `amr` auf `authenticated` beschränkt sein. Falls nötig über **Edit trust policy** korrigieren.
+6. Unter **Permissions** wie in Abschnitt 6 die Inline-Policy [phone.json](templates/iam/phone.json) mit ersetzter `ACCOUNT_ID` als `ReSpoolPhone` anlegen. Prüfe bei dieser eigens erstellten Rolle, ob der Assistent weitere Standardberechtigungen eingetragen hat. Entferne hier entbehrliche, automatisch erstellte Rechte für andere Dienste. Übrig bleiben die zwei an die API-URL gebundenen Lambda-Rechte. Die Rolle darf weder Datenbankeinträge lesen noch den Prüfer starten.
 7. Zurück im Identity Pool unter **User access / Authenticated access** die Zuordnung zur eben kontrollierten Rolle und den richtigen Anbieter prüfen. [Identity-Pool-Assistent](https://docs.aws.amazon.com/cognito/latest/developerguide/identity-pools.html) · [Vertrauen für authentifizierte Identitäten](https://docs.aws.amazon.com/cognito/latest/developerguide/iam-roles.html)
 
 **„Failed to update authenticated access role“ bei bestehendem Identity Pool** · Lass den Pool bestehen. Prüfe unter IAM → Roles, ob respool-phone vorhanden ist. Bei „AccessDenied“ beim Lesen zuerst die Rechte aus 1.6 prüfen. Ist die Rolle nachweislich noch nicht vorhanden, erstelle sie wie in Abschnitt 6 mit „Custom trust policy“. Verwende phone-trust.json aus Schritt 5 mit der vollständigen Identity-Pool-ID und als Namen exakt respool-phone. Prüfe anschließend Schritte 5 und 6. Wähle im Identity Pool unter „User access“ beim Bearbeiten der „Authenticated role“ die Option „Use another role“, wähle respool-phone und speichere. Falls das fehlschlägt, prüfe die Einrichtungsrechte und Ablaufzeiten aus Abschnitt 1.6.
@@ -412,12 +412,12 @@ respool-dispatch.zip
 
 ### 8.3 Weg B · Verschlüsselter Schlüssel im Parameter Store
 
-**Nur für Weg B** · Der persönliche Zugang hat für Weg A keine Schreibrechte im Parameter Store. Bereite bei Bedarf [setup-ssm.json](manuell/iam/setup-ssm.json) wie in 1.6 mit Kontonummer und Ablaufzeit vor. Erstelle sie als `ReSpoolSetupSSM` und weise sie befristet deinem Benutzer zu. Diese Richtlinie darf nur den angegebenen Parameter schreiben und Metadaten auflisten. Die weiter unten genannte Datei `dispatch-ssm-extra.json` ist dagegen die Leseberechtigung für die Versandrolle. Sie gehört ausschließlich zu dieser Rolle.
+**Nur für Weg B** · Der persönliche Zugang hat für Weg A keine Schreibrechte im Parameter Store. Bereite bei Bedarf [setup-ssm.json](templates/iam/setup-ssm.json) wie in 1.6 mit Kontonummer und Ablaufzeit vor. Erstelle sie als `ReSpoolSetupSSM` und weise sie befristet deinem Benutzer zu. Diese Richtlinie darf nur den angegebenen Parameter schreiben und Metadaten auflisten. Die weiter unten genannte Datei `dispatch-ssm-extra.json` ist dagegen die Leseberechtigung für die Versandrolle. Sie gehört ausschließlich zu dieser Rolle.
 
 1. Google Cloud → **IAM & Admin → Service Accounts** → Versandkonto → **Keys → Add key → Create new key → JSON**. Nur nutzen, wenn deine Organisation die Schlüsselerstellung erlaubt. Bei gesperrter Erstellung Weg A verwenden. [Google zu Dienstkontoschlüsseln](https://docs.cloud.google.com/iam/docs/keys-create-delete)
 2. Die Datei geschützt außerhalb des Projekts aufbewahren. Sie enthält einen privaten Schlüssel. Niemals in die App, ein ZIP, ein Git-Repository, einen Online-JSON-Editor oder eine Lambda-Umgebungsvariable kopieren.
 3. AWS in Frankfurt → **Systems Manager → Parameter Store → Create parameter**. Name `/respool/fcm`, Tier **Standard**, Type **SecureString**, KMS-Schlüssel **alias/aws/ssm**. Unter **Value** den vollständigen Inhalt der JSON-Datei als ein JSON-Objekt einsetzen. Der Standardparameter fasst maximal 4 KB. Bei Überschreitung Weg A wählen. [AWS-Anleitung](https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-create-console.html)
-4. IAM → nur bei `respool-dispatch` die zusätzliche Inline-Policy [dispatch-ssm-extra.json](manuell/iam/dispatch-ssm-extra.json) mit ersetzter Kontonummer als `ReSpoolFcmParameter` hinzufügen. Die bereits vorhandene Versandrichtlinie bleibt erhalten.
+4. IAM → nur bei `respool-dispatch` die zusätzliche Inline-Policy [dispatch-ssm-extra.json](templates/iam/dispatch-ssm-extra.json) mit ersetzter Kontonummer als `ReSpoolFcmParameter` hinzufügen. Die bereits vorhandene Versandrichtlinie bleibt erhalten.
 5. Für alle drei Funktionen das unveränderte `respool.zip` verwenden. Bei einer späteren Rotation den neuen Schlüssel zuerst hinterlegen, die Versandfunktion neu bereitstellen, eine erfolgreiche Zustellung abwarten und dann den alten Schlüssel bei Google sperren und löschen.
 
 
@@ -524,7 +524,7 @@ Der Scheduler kann die Übergabe an Lambda wiederholen. Die Funktion selbst star
 {"delivered":1,"discarded":0,"errors":0,"pending":0}
 ```
 
-Die Schreibweise `PollRepeatederrors` entspricht der [Infrastrukturvorlage](../infra/stack.py). Metrikfilter verarbeiten neu eintreffende Logzeilen. Leere Versandläufe schreiben keine Zusammenfassung. [AWS-Anleitung für Metrikfilter](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CreateMetricFilterProcedure.html)
+Die Schreibweise `PollRepeatederrors` entspricht der [Infrastrukturvorlage](../../infra/stack.py). Metrikfilter verarbeiten neu eintreffende Logzeilen. Leere Versandläufe schreiben keine Zusammenfassung. [AWS-Anleitung für Metrikfilter](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CreateMetricFilterProcedure.html)
 
 ### 11.2 Neun Alarme anlegen
 
@@ -613,14 +613,14 @@ Prüfe zuerst, dass `OUT` leer ist. Dann für `respool-dispatch` das Ereignis `{
 
 ### 12.4 Auf die vereinbarte Auswahl erweitern
 
-Jetzt die restlichen Einträge aus [familien.md](manuell/familien.md) einzeln anlegen, sofern sie fehlen. Mit **Query** auf `pk = FAMILY_CONFIG` die Gesamtliste prüfen. Es müssen 25 Einträge vorhanden sein. Ein zusätzlicher Filter auf `enabled`, Typ **Boolean**, Wert **true** ergibt 17 freigegebene Familien. Das entspricht 11 PLA-, 3 PETG- und 3 TPU-Familien. Im nächsten passenden Intervall kannst du 12.2 einmal für die vollständige Auswahl wiederholen. Bei einer fehlerfreien Messung steht `done=17` im Log.
+Jetzt die restlichen Einträge aus [familien.md](templates/familien.md) einzeln anlegen, sofern sie fehlen. Mit **Query** auf `pk = FAMILY_CONFIG` die Gesamtliste prüfen. Es müssen 25 Einträge vorhanden sein. Ein zusätzlicher Filter auf `enabled`, Typ **Boolean**, Wert **true** ergibt 17 freigegebene Familien. Das entspricht 11 PLA-, 3 PETG- und 3 TPU-Familien. Im nächsten passenden Intervall kannst du 12.2 einmal für die vollständige Auswahl wiederholen. Bei einer fehlerfreien Messung steht `done=17` im Log.
 
 ## 13. Android
 
 ### 13.1 Konfigurationsdateien
 
 1. In Android Studio oben im Projektfenster zur Ansicht **Project** wechseln. Unter `app/src/main/` bei Bedarf das Verzeichnis `assets` anlegen.
-2. Die [Beispieldatei](manuell/cloud.example.json) als `app/src/main/assets/cloud.json` kopieren. Alle fünf Platzhalter durch die Werte aus deiner Notiz ersetzen. Den Regionswert beibehalten.
+2. Die [Beispieldatei](templates/cloud.example.json) als `app/src/main/assets/cloud.json` kopieren. Alle fünf Platzhalter durch die Werte aus deiner Notiz ersetzen. Den Regionswert beibehalten.
 
 ```json
 {
@@ -678,10 +678,10 @@ app/
 4. Den Alarm `respool-heartbeat` aus Abschnitt 11 anlegen bzw. seine Aktionen einschalten. Prüfe, dass für `SuccessfulFamilies` Datenpunkte erscheinen. Noch offene Alarme vervollständigen. Bei 17 Familien und 144 vollständigen Läufen sind 2.448 Shop-Abrufe pro Tag zu erwarten. Weitere Nutzer erhöhen die Zahl der Shop-Abrufe nicht.
 5. App schließen und das Display sperren. Mindestens zwei Prüfintervalle abwarten. App öffnen und im Diagramm Messzeitpunkte aus der Zwischenzeit kontrollieren. Auch ohne Meldung muss der Verlauf wachsen.
 6. Für den Push-Test eine aktuell ausverkaufte Variante abonnieren. Auf einen echten Wechsel warten. Eine bereits verfügbare Farbe auszuwählen oder ein Abo fortzusetzen darf keinen Alarm auslösen. Bei offenem Bildschirm und sichtbarer App erscheint ein Hinweis in der App, im Hintergrund eine Android-Benachrichtigung.
-7. Bei einem Wechsel den Versand-Logeintrag prüfen. `delivered` zählt von FCM angenommene Nachrichten. Kontrolliere den tatsächlichen Empfang auf dem Gerät und öffne per Antippen die richtige Shop-Variante. Bei einem erzwungenen App-Stopp oder längerem Funkloch kann die Meldung ausbleiben. Die Zehn-Minuten-Frist ab der Messung gilt nur für die Zustellung. [Bereits angezeigte Benachrichtigungen](../README.md#benachrichtigungen-im-serverbetrieb) bleiben ohne Zeitlimit sichtbar und werden bei erkanntem Ausverkauf beim nächsten App-Abgleich entfernt. Eine Testkampagne aus der Firebase-Konsole prüft den personalisierten Versand von ReSpool nicht.
+7. Bei einem Wechsel den Versand-Logeintrag prüfen. `delivered` zählt von FCM angenommene Nachrichten. Kontrolliere den tatsächlichen Empfang auf dem Gerät und öffne per Antippen die richtige Shop-Variante. Bei einem erzwungenen App-Stopp oder längerem Funkloch kann die Meldung ausbleiben. Die Zehn-Minuten-Frist ab der Messung gilt nur für die Zustellung. [Bereits angezeigte Benachrichtigungen](../../README.md#benachrichtigungen-im-serverbetrieb) bleiben ohne Zeitlimit sichtbar und werden bei erkanntem Ausverkauf beim nächsten App-Abgleich entfernt. Eine Testkampagne aus der Firebase-Konsole prüft den personalisierten Versand von ReSpool nicht.
 8. Erst nach diesem Pilotversuch weitere Nutzer wie in 13.2 einladen. Für zwei Testkonten eine gemeinsame und jeweils eine eigene Variante wählen. Eine Person pausiert die gemeinsame Variante. Beim nächsten bestätigten Wechsel darf nur die aktive Person eine Meldung dafür erhalten. Anschließend bei Bedarf auf fünf Personen erweitern.
 
-![Beispiel mit Ausverkauf, fehlgeschlagener Messung, Wechsel und späterem App-Abgleich](diagrams/ablauf.svg)
+![Beispiel mit Ausverkauf, fehlgeschlagener Messung, Wechsel und späterem App-Abgleich](../project/diagrams/ablauf.svg)
 
 **Nach 48 Stunden** prüfe Abrufdauer, fehlerhafte und ausgelassene Familien, Drosselung, Versandfehler und bisherige Kosten. Nutze unter Lambda → **Monitor** je Funktion die Summe der `Duration` in Millisekunden. Geteilt durch 1.000 und multipliziert mit 0,5 ergibt das eine Näherung der GB-Sekunden bei 512 MB. Start- und Abrechnungszeiten können abweichen. Vergleiche die hochgerechnete Monatslast aller drei Funktionen mit dem tatsächlich verfügbaren [Lambda-Kontingent](https://aws.amazon.com/lambda/pricing/). Die empfohlenen Prüfpunkte bei 75 % und 90 % sind manuelle Entscheidungen. Auch andere Projekte im Konto berücksichtigen.
 
@@ -699,7 +699,7 @@ app/
 
 ### 15.2 Pausieren und Aktualisieren
 
-Die [Update-Anleitung für Server und Android](gruppen-update.md) erklärt den Paketbau, die Auswahl des Versandpakets und die Kontrolle nach dem Update.
+Die [Update-Anleitung für Server und Android](update.md) erklärt den Paketbau, die Auswahl des Versandpakets und die Kontrolle nach dem Update.
 
 Für Zeitpläne und neue Funktionspakete die befristeten Einrichtungsrechte aus 1.8 erneut aktivieren, falls diese bereits abgelaufen sind. Für Änderungen an Budget oder Benutzerzugängen vorher die Reichweite der gewählten Richtlinien prüfen.
 
@@ -752,4 +752,4 @@ Für eine vorübergehende Pause genügen die Schritte oben. Bei einer endgültig
 | Google-Zugriff scheitert | Weg A auf Datei in der ZIP-Wurzel, Projekt**nummer** im Principal, Rollenfilter und Dienstkonto prüfen. Weg B auf Parametername, Region und Leserecht prüfen. Bei beiden die Projekt**ID** in `FIREBASE_PROJECT` kontrollieren |
 | Keine Metriken nach erfolgreichem Lauf | Logformat Text, neue Logzeilen nach Anlage des Filters, korrekte Großschreibung und Region prüfen |
 
-Für technische Details sind [Einstiegspunkte](../server/src/main/kotlin/de/respool/server/Handlers.kt), [Prüfer](../server/src/main/kotlin/de/respool/server/Polling.kt), [Versand](../server/src/main/kotlin/de/respool/server/Dispatch.kt) und [Android-Konfiguration](../app/src/main/java/de/respool/CloudClient.kt) direkt mit der Umsetzung verknüpft.
+Für technische Details sind [Einstiegspunkte](../../server/src/main/kotlin/de/respool/server/Handlers.kt), [Prüfer](../../server/src/main/kotlin/de/respool/server/Polling.kt), [Versand](../../server/src/main/kotlin/de/respool/server/Dispatch.kt) und [Android-Konfiguration](../../app/src/main/java/de/respool/CloudClient.kt) direkt mit der Umsetzung verknüpft.

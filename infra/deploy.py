@@ -22,7 +22,7 @@ def verify_firebase(settings, project=None):
                 for c in settings.get("client", [])]
     if "de.respool" not in packages:
         raise ValueError("Register de.respool in Firebase and replace app/google-services.json "
-                         "(docs/server-manuell.md, section 8.1).")
+                         "(docs/server/manuell.md, section 8.1).")
     configured = settings.get("project_info", {}).get("project_id")
     if not configured or (project and configured != project):
         raise ValueError("Firebase project ID missing or different from --firebase-project")
