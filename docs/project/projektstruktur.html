@@ -42,9 +42,8 @@ table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{text-align:le
 │   ├── TODO.md                    Offene Aufgaben
 │   ├── server/                    Einrichtung, Betrieb und Updates
 │   │   └── templates/             Cloud-Konfiguration und IAM-Richtlinien
-│   ├── project/                   Architektur und Projektstruktur
-│   │   └── diagrams/              PlantUML-Quellen und SVGs
-│   └── archive/                   Frühere Serverkonzepte
+│   └── project/                   Architektur und Projektstruktur
+│       └── diagrams/              PlantUML-Quellen und SVGs
 └── gradlew                        Gradle-Startskript für Unix
 </pre>
 <p>Der Baum zeigt die Arbeitsstruktur. Bei einem frischen Klon fehlen die lokalen Konfigurationsdateien, leere Verzeichnisse und die unten aufgeführten Build-Ausgaben.</p>
@@ -60,7 +59,7 @@ table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{text-align:le
 <tr><td>Backend</td><td>In <code>server/</code> verbindet <code>Handlers.kt</code> Lambda mit Anwendungscode und prüft Tokens. <code>Api.kt</code> verwaltet Kontodaten und Synchronisation, <code>Polling.kt</code> misst Bestände, <code>Dispatch.kt</code> versendet per FCM. <code>Database.kt</code> kapselt DynamoDB.</td></tr>
 <tr><td>Bereitstellung</td><td><code>infra/stack.py</code> erzeugt das CloudFormation-Template. <code>deploy.py</code> installiert Funktionen und Zeitpläne. <code>families.json</code> enthält die Startkonfiguration der Produktfamilien. <code>requirements.txt</code> und <code>test_infra.py</code> gehören zur Python-Umgebung und deren Tests.</td></tr>
 <tr><td>Build</td><td><code>settings.gradle.kts</code> bindet Module ein. Das zentrale <code>build.gradle.kts</code> legt Plugins fest, die drei modulspezifischen Dateien konfigurieren Abhängigkeiten und Aufgaben. <code>gradle.properties</code> enthält gemeinsame Einstellungen.</td></tr>
-<tr><td>Dokumentation</td><td><code>README.md</code> ist der Einstieg. Unter <code>docs/</code> liegen Architektur, Serverbetrieb, manuelle Einrichtung, Updates, Planung und Konzepte. <code>server/templates/cloud.example.json</code> und <code>server/templates/iam/</code> liefern Vorlagen mit Platzhaltern.</td></tr>
+<tr><td>Dokumentation</td><td><code>README.md</code> ist der Einstieg. Unter <code>docs/</code> liegen Architektur, Serverbetrieb, manuelle Einrichtung, Updates und offene Aufgaben. <code>server/templates/cloud.example.json</code> und <code>server/templates/iam/</code> liefern Vorlagen mit Platzhaltern.</td></tr>
 </tbody></table>
 </section>
 <section id="s3"><h2>3. Was entsteht automatisch?</h2>

@@ -227,7 +227,7 @@ Gradle erstellt hier ausschließlich lokale Dateien. Du brauchst weder eine inst
 
 **Angemeldet als** `respool-operator` mit den drei Richtlinien aus 1.6. Ab jetzt legst du die Betriebsressourcen in deinem bestehenden Konto an. Sieh unter [Billing and Cost Management](https://console.aws.amazon.com/cost-management/) → **Free Tier** und **Bills** nach, welche Kontingente schon belegt sind. Prüfe bei neueren Konten auch Plan, Guthaben und Ablaufdatum im [AWS-Kontomodell](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier.html).
 
-Die Tabelle reserviert 20 der laut [DynamoDB-Preisseite](https://aws.amazon.com/dynamodb/pricing/) im entsprechenden Freikontingent enthaltenen 25 Lese- und 25 Schreibeinheiten. Die Konfiguration verwendet fünf eigene CloudWatch-Metriken und neun Standardalarme. Prüfe die verbleibenden [CloudWatch-Kontingente](https://aws.amazon.com/cloudwatch/pricing/) und das [Kostenmodell des Projekts](../archive/server-tracking-konzept-v2.md#7-kapazität-und-kosten). Ein bereits genutztes Konto kann schon bei der Einrichtung über einer Grenze liegen.
+Die Tabelle reserviert 20 der laut [DynamoDB-Preisseite](https://aws.amazon.com/dynamodb/pricing/) im entsprechenden Freikontingent enthaltenen 25 Lese- und 25 Schreibeinheiten. Die Konfiguration verwendet fünf eigene CloudWatch-Metriken und neun Standardalarme. Prüfe die verbleibenden [CloudWatch-Kontingente](https://aws.amazon.com/cloudwatch/pricing/) und das [Kostenmodell des Projekts](betrieb.md#kapazität-und-laufzeit). Ein bereits genutztes Konto kann schon bei der Einrichtung über einer Grenze liegen.
 
 ### 3.1 Kostenwarnung per E-Mail
 

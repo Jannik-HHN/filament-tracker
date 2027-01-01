@@ -30,9 +30,8 @@ ReSpool/
 │   ├── TODO.md                    Offene Aufgaben
 │   ├── server/                    Einrichtung, Betrieb und Updates
 │   │   └── templates/             Cloud-Konfiguration und IAM-Richtlinien
-│   ├── project/                   Architektur und Projektstruktur
-│   │   └── diagrams/              PlantUML-Quellen und SVGs
-│   └── archive/                   Frühere Serverkonzepte
+│   └── project/                   Architektur und Projektstruktur
+│       └── diagrams/              PlantUML-Quellen und SVGs
 └── gradlew                        Gradle-Startskript für Unix
 ```
 
@@ -49,7 +48,7 @@ Der Baum zeigt die Arbeitsstruktur. Bei einem frischen Klon fehlen die lokalen K
 | Backend | In `server/` verbindet `Handlers.kt` Lambda mit Anwendungscode und prüft Tokens. `Api.kt` verwaltet Kontodaten und Synchronisation, `Polling.kt` misst Bestände, `Dispatch.kt` versendet per FCM. `Database.kt` kapselt DynamoDB. |
 | Bereitstellung | `infra/stack.py` erzeugt das CloudFormation-Template. `deploy.py` installiert Funktionen und Zeitpläne. `families.json` enthält die Startkonfiguration der Produktfamilien. `requirements.txt` und `test_infra.py` gehören zur Python-Umgebung und deren Tests. |
 | Build | `settings.gradle.kts` bindet Module ein. Das zentrale `build.gradle.kts` legt Plugins fest, die drei modulspezifischen Dateien konfigurieren Abhängigkeiten und Aufgaben. `gradle.properties` enthält gemeinsame Einstellungen. |
-| Dokumentation | `README.md` ist der Einstieg. Unter `docs/` liegen Architektur, Serverbetrieb, manuelle Einrichtung, Updates, Planung und Konzepte. `server/templates/cloud.example.json` und `server/templates/iam/` liefern Vorlagen mit Platzhaltern. |
+| Dokumentation | `README.md` ist der Einstieg. Unter `docs/` liegen Architektur, Serverbetrieb, manuelle Einrichtung, Updates und offene Aufgaben. `server/templates/cloud.example.json` und `server/templates/iam/` liefern Vorlagen mit Platzhaltern. |
 
 ## 3. Was entsteht automatisch?
 

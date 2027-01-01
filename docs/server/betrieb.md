@@ -4,7 +4,7 @@
 
 **Stand im Repository** · Server und Android-Client sind für die Einrichtung vorbereitet. Ein normaler Build ohne Cloud-Dateien läuft lokal. Es wurden weder ein Cloud-Konto eingerichtet noch Zeitpläne aktiviert. Die Anleitung gilt für eine einzelne Installation pro AWS-Konto in Frankfurt und für Android-Geräte mit Google Play-Diensten.
 
-[Architektur](../project/diagrams/architektur.svg) · [Beispielablauf](../project/diagrams/ablauf.svg) · [Ausgangskonzept](../archive/server-tracking-konzept-v2.md) · [17 aktive Familien](../../infra/families.json)
+[Architektur](../project/diagrams/architektur.svg) · [Beispielablauf](../project/diagrams/ablauf.svg) · [Architekturentscheidungen](../project/architektur.md#prüfung-und-versand) · [17 aktive Familien](../../infra/families.json)
 
 ![Systemarchitektur mit Prüfung, API, Versand und Android](../project/diagrams/architektur.svg)
 
@@ -39,7 +39,7 @@ Mit `python infra/deploy.py check --firebase-project my-firebase-project` lässt
 
 **Erst die folgenden Schritte verwenden echte Konten.** Der Stack umfasst eine provisionierte DynamoDB-Standardtabelle mit 20 RCU und 20 WCU, Cognito Essentials, einen Identity Pool, IAM-Rollen, CloudWatch-Logs und Alarme, ein SNS-Thema ausschließlich für Betriebs-E-Mails und ein kontoweites Kostenbudget. Dazu kommen drei Lambda-Funktionen mit jeweils 512 MiB und zwei standardmäßig ausgeschaltete Scheduler-Regeln. Die ZIP-Datei wird direkt hochgeladen. Die Funktionen liegen außerhalb eines eigenen VPC. Keine feste Server-IP und kein NAT Gateway erforderlich.
 
-1. AWS-Konto, verfügbare Freikontingente, Region und Shop-Nutzungsbedingungen prüfen. Keine regelmäßigen Abrufe bei fehlender Freigabe. Die [Kostenschätzung](../archive/server-tracking-konzept-v2.md#7-kapazität-und-kosten) ist ein Modell. Zusätzliche Abfragen beim Erstabgleich oder umfangreiche Abos erhöhen die API-Nutzung. Die Budgetwarnung ist keine Ausgabensperre. Die lokale Testdatenbank bildet die AWS-Kapazitätsgrenzen nicht nach. Die API liest auch die Historie konsistent. Die Leselast kann daher höher liegen als im Rechenbeispiel mit späterer Konsistenz.
+1. AWS-Konto, verfügbare Freikontingente, Region und Shop-Nutzungsbedingungen prüfen. Keine regelmäßigen Abrufe bei fehlender Freigabe. Die [Kostenschätzung](#kapazität-und-laufzeit) ist ein Modell. Zusätzliche Abfragen beim Erstabgleich oder umfangreiche Abos erhöhen die API-Nutzung. Die Budgetwarnung ist keine Ausgabensperre. Die lokale Testdatenbank bildet die AWS-Kapazitätsgrenzen nicht nach.
 2. [AWS CLI mit SSO](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html) einrichten. Ein Betreiberprofil mit Rechten für CloudFormation, die genannten Ressourcen, IAM PassRole, Lambda, Scheduler und Budgets verwenden. Keine AWS-Schlüssel in die App oder das Repository schreiben. Die AWS-Konto-ID für die folgenden Befehle bewusst aus dem gewünschten Konto übernehmen. Bei Abweichung vom aktuellen Profil bricht das Skript ab.
 3. In der [Firebase-Konsole](https://console.firebase.google.com/) eine Android-App für `de.respool` registrieren. Die Datei `google-services.json` unter `app/google-services.json` ablegen. Die FCM HTTP v1 API aktivieren und einen gesonderten Dienstaccount mit der Rolle [Firebase Cloud Messaging API Admin](https://firebase.google.com/docs/cloud-messaging/send/v1-api) für dieses Projekt anlegen. Google Analytics wird nicht benötigt. FCM verwendet die [registrierte Firebase Installation ID](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids).
 4. Android installiert `de.respool` als eigene App. Die lokale Auswahl und Historie der Vorgänger-App bleiben dort. Wähle die Filamente in ReSpool erneut aus. Für spätere Updates von ReSpool denselben Android-Signaturschlüssel verwenden. Eine Deinstallation löscht die lokale Historie. Kein Downgrade auf eine App mit älterem Datenbankschema.
@@ -111,6 +111,24 @@ Die Befehle sind getrennte Aktionen. `start` aktiviert Prüfung und Versand sowi
 - CloudWatch-Alarme überwachen Funktionsfehler, wiederholte Abruffehler, ausgelassene Familien, Versandfehler, Rückstau und Schreibdrosselung. Das kontoweite Budget warnt ab mehr als 0,10 USD tatsächlichen Kosten. Freikontingent und Verbrauch aller Dienste separat überwachen. Zur Monatsprognose die Summe der Lambda-Dauern in Sekunden je Funktion mit 0,5 GB multiplizieren und auf die Monatslänge hochrechnen. Bei 75 % der verfügbaren GB-s Familien reduzieren. Bei 90 % Zeitpläne prüfen und gegebenenfalls stoppen. Diese zwei Schwellen erfordern eine Entscheidung des Betreibers.
 - Bei einem Kundenwunsch liegt unter `REQUEST` eine Zeile mit dem Slug. Zur Freigabe in `FAMILY_CONFIG` das Feld `enabled` auf true ändern. Neue Familien nur nach Prüfung des EU-Produktlinks mit gültigem Slug und Namen anlegen. Nach Deaktivierung bleibt die Historie bis zum Ablauf verfügbar. Die nächste Freigabe setzt einen neuen Ausgangswert.
 - Abmelden entfernt die Gerätebindung und löscht den lokalen Cache. Ein Konto vor der Löschung in Cognito anhand seiner eindeutigen `sub` verifizieren. `python infra/deploy.py purge-user --account "$ACCOUNT" --sub UUID` deaktiviert und löscht das angegebene Konto mit Abos und Gerätebindungen unwiderruflich. Die gemeinsame Historie bleibt. Beim Entfernen der ganzen Installation zuerst stoppen, anschließend die direkt angelegten Scheduler-Regeln und Lambda-Funktionen einschließlich URL entfernen. Dann den CloudFormation-Stack prüfen. Tabelle und Benutzerpool sind durch Löschschutz und Retain geschützt und müssen bei einer ausdrücklich gewünschten Löschung getrennt behandelt werden. Auch SSM-Parameter und Google-Berechtigungen separat entfernen.
+
+### Kapazität und Laufzeit
+
+Bei zehn Minuten Abstand sind pro Tag 144 Prüfläufe geplant. Die Zahl der aktiven Familien bestimmt, wie lange ein Lauf dauert. Der Prüfer ruft die Familien nacheinander ab und wartet zwischen zwei Abrufen standardmäßig eine Sekunde (`PAUSE_MS=1000`).
+
+**Lokale Messung vom 29.12.2026** · Ein Test mit 25 Familien und 290 Varianten dauerte 36,098 Sekunden einschließlich 24 Pausen von je einer Sekunde. Alle Abrufe lieferten HTTP 200. Für Abruf und Auswertung blieben im Mittel rund 0,48 Sekunden je Familie. Lambda-Start, Datenbankzugriffe und Gruppenauswertung kommen im Betrieb hinzu.
+
+Für eine erste Schätzung multipliziere die Zahl der Familien mit der mittleren Abrufdauer und addiere die Pausen zwischen den Abrufen.
+
+| Aktive Familien | Pause | Geschätzte Zeit für Abrufe und Pausen |
+|---:|---:|---:|
+| 17 | 1 s | 24,2 s |
+| 25 | 1 s | 36,0 s |
+| 25 | 3 s | 84,0 s |
+
+Die Projektvorlage gibt `respool-poll` 90 Sekunden. Bei weniger als 16 Sekunden Restzeit startet der Prüfer keinen weiteren Abruf und meldet `reason="deadline"`. Im letzten Beispiel würde er daher schon vor der letzten Familie abbrechen. Prüfe vor einer Erweiterung die tatsächliche Dauer, `skipped` und `reason` in CloudWatch. Bei wiederholten Zeitabbrüchen reduziere die Zahl aktiver Familien. Halte die mit dem Shop vereinbarten Pausen ein.
+
+**Monatsbeispiel** · In 31 Tagen sind 4.464 Prüfungen und 44.640 minütliche Versandläufe geplant. Bei 512 MB und durchschnittlich 30 Sekunden pro Prüfung ergeben sich allein für Poll rund 66.960 GB-Sekunden (4.464 × 30 × 0,5). Rechne Versand, API und Wiederholungen mit ihren eigenen Aufrufzahlen und Laufzeiten hinzu. Prüfe beim gleichzeitigen Erstabgleich mehrerer Geräte auch die DynamoDB-Leselast. Die API liest die Historie konsistent.
 
 ## 6. Dateien und Verantwortlichkeiten
 

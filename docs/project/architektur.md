@@ -92,6 +92,10 @@ Die Tabelle `respool` nutzt `pk` als Partitionsschlüssel und `sk` als Sortiersc
 | `REQUEST` | Freigabeanfragen je Familie | LS | – | – |
 | `OUT` | Offene Versandaufträge und verarbeitete Ziele | – | S | LS |
 
+**Warum Messblöcke?** Bei 500 Varianten und 144 Prüfrunden pro Tag entstehen in 30 Tagen 2,16 Millionen Einzelwerte. Der [Prüfer](../../server/src/main/kotlin/de/respool/server/Polling.kt) bündelt die Werte einer Familie je Prüfrunde und speichert die Varianten-IDs einmal pro Block. So braucht er weniger Schreibvorgänge und die API kann zusammenhängende Zeiträume mit wenigen Datensätzen laden.
+
+Der Prüfer erweitert den letzten Block nur am selben UTC-Tag, bei gleicher Liste der Varianten-IDs und wenn die komprimierten Daten nach dem Anhängen höchstens 3.584 Byte belegen. Andernfalls beginnt er einen neuen Block. Das begrenzt die Datenmenge, die er bei jeder weiteren Messung neu schreiben muss.
+
 Über `expiresAt` sind Messblöcke 35 Tage nach dem jeweiligen UTC-Tagesende zur Löschung vorgesehen. Die physische Löschung kann später erfolgen. Dispatch prüft die Gültigkeit seiner Aufträge selbst.
 
 ### Google Cloud und Firebase
@@ -103,6 +107,8 @@ Die Tabelle `respool` nutzt `pk` als Partitionsschlüssel und `sk` als Sortiersc
 **B · Parameter Store.** Ohne WIF liest Dispatch über `FCM_PARAMETER` den verschlüsselten Dienstkontoschlüssel aus `/respool/fcm` mit `ssm:GetParameter` und Entschlüsselung. Bei manueller Einrichtung ergänzt [dispatch-ssm-extra.json](../server/templates/iam/dispatch-ssm-extra.json) dieses Leserecht. Das CloudFormation-Template gewährt es der Dispatch-Rolle auch bei WIF. Der Schlüssel wird separat hinterlegt.
 
 ## Prüfung und Versand
+
+Die drei Lambda-Funktionen arbeiten unabhängig voneinander. Die API liest den gespeicherten Stand, sodass auch mehrere gleichzeitig geöffnete Apps keine zusätzlichen Shop-Abrufe auslösen. Poll misst einmal für alle Konten und legt Versandaufträge in `OUT` ab. So kann Dispatch bei vorübergehenden Fehlern den Versand wiederholen, ohne erneut beim Shop anzufragen. Für die [Kapazitätsplanung](../server/betrieb.md#kapazität-und-laufzeit) lassen sich die Laufzeiten der drei Funktionen getrennt auswerten.
 
 ![Vom Zeitplan über die gemeinsame Messung zur persönlichen Gruppenmeldung](diagrams/meldung.svg)
 
