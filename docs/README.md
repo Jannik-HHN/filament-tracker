@@ -14,6 +14,7 @@ Für Updates bleibst du beim bisherigen Einrichtungsweg. Die [Offline-Ausgabe de
 
 ## Projekt verstehen
 
+- [Gradle-Befehle für App, Server und Tests](project/gradle.md)
 - [Projektstruktur und Git](project/projektstruktur.md) · [HTML-Version](project/projektstruktur.html)
 - [Architektur und Datenflüsse](project/architektur.md) · [Diagramme und PlantUML-Quellen](project/diagrams/)
 - [Offene Aufgaben](TODO.md) · [App bedienen und bauen](../README.md)

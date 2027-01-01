@@ -1,14 +1,14 @@
 package de.respool.server
 
-import com.google.auth.oauth2.GoogleCredentials
+import com.google.auth.oauth2.AwsCredentials
+import com.google.auth.oauth2.ExternalAccountCredentials
 import com.google.gson.JsonParser
 import de.respool.data.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient
-import software.amazon.awssdk.services.ssm.SsmClient
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -144,12 +144,11 @@ class Fcm {
     private val http = OkHttpClient.Builder().callTimeout(6, TimeUnit.SECONDS)
         .followRedirects(false).retryOnConnectionFailure(false).build()
     private val credentials by lazy {
-        val config = System.getenv("GOOGLE_APPLICATION_CREDENTIALS")
-        val creds = if (!config.isNullOrBlank()) GoogleCredentials.getApplicationDefault() else {
-            val key = SsmClient.builder().httpClientBuilder(UrlConnectionHttpClient.builder()).build().use { ssm ->
-                ssm.getParameter { it.name(env("FCM_PARAMETER")).withDecryption(true) }.parameter().value()
-            }
-            com.google.auth.oauth2.ServiceAccountCredentials.fromStream(key.byteInputStream())
+        val creds = File(env("GOOGLE_APPLICATION_CREDENTIALS")).inputStream().use {
+            ExternalAccountCredentials.fromStream(it)
+        }
+        require(creds is AwsCredentials && !creds.serviceAccountImpersonationUrl.isNullOrBlank()) {
+            "Expected AWS Workload Identity Federation with service account impersonation"
         }
         creds.createScoped(listOf("https://www.googleapis.com/auth/firebase.messaging"))
     }

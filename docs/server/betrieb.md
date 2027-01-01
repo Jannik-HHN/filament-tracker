@@ -13,17 +13,16 @@
 Aus dem Projektverzeichnis mit [JDK 21](manuell.md#21-projekt-öffnen-und-jdk-21-einrichten), Android SDK 35 und Python 3.11 oder neuer ausführen. Für die Abhängigkeiten ist beim ersten Mal Internet erforderlich. Die folgenden Befehle legen keine Cloud-Ressourcen an.
 
 ```bash
-./gradlew :shared:test :server:test :server:lambdaZip :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+./gradlew :shared:test :server:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
 python3 -m venv infra/.venv
 source infra/.venv/bin/activate
 python -m pip install -r infra/requirements.txt
-python infra/deploy.py check
 python infra/test_infra.py
 python infra/stack.py > /tmp/respool.json
 cfn-lint -r eu-central-1 -t /tmp/respool.json
 ```
 
-Der Server liegt in `server/build/distributions/respool.zip`, das Debug-APK in `app/build/outputs/apk/debug/app-debug.apk`. Die Tests für den echten EU-Shop und für DynamoDB Local sind separat zuschaltbar. Der lokale DynamoDB-Test arbeitet nur auf `127.0.0.1:18088` mit Dummy-Zugangsdaten. Für diesen Test [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html) in einem eigenen Verzeichnis entpacken und dort in einem separaten Terminal starten.
+Die Lambda-Pakete baust du nach der WIF-Einrichtung in Abschnitt 3. Das Debug-APK liegt in `app/build/outputs/apk/debug/app-debug.apk`. Die Tests für den echten EU-Shop und für DynamoDB Local sind separat zuschaltbar. Der lokale DynamoDB-Test arbeitet nur auf `127.0.0.1:18088` mit Dummy-Zugangsdaten. Für diesen Test [DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html) in einem eigenen Verzeichnis entpacken und dort in einem separaten Terminal starten.
 
 ```bash
 java -Djava.library.path=./DynamoDBLocal_lib -jar DynamoDBLocal.jar -inMemory -sharedDb -disableTelemetry -port 18088
@@ -53,25 +52,24 @@ aws sts get-caller-identity
 ACCOUNT=123456789012
 ADMIN=operator@example.org
 PROJECT=my-firebase-project
-python infra/deploy.py deploy --account "$ACCOUNT" --email "$ADMIN" --firebase-project "$PROJECT"
+python infra/deploy.py provision --account "$ACCOUNT" --email "$ADMIN"
 ```
 
-Der erste Aufruf erstellt die Infrastruktur, lädt das lokale ZIP hoch und schreibt die öffentliche Android-Konfiguration nach `app/src/main/assets/cloud.json`. Er gibt die IAM-Rolle für den Versand aus. Bei der Ersteinrichtung werden nur fehlende Zeilen aus `infra/families.json` angelegt. Eine bereits geänderte Auswahl bleibt erhalten. Die AWS-Betriebs-E-Mail von SNS bestätigen. Der erste Aufruf kann mehrere Minuten dauern. Bei einem Fehler den Stack und die zugehörigen Ereignisse in CloudFormation prüfen.
+Bei der Ersteinrichtung erstellt `provision` den Stack und gibt die IAM-Rolle für den Versand aus. Die Lambda-Funktionen und Zeitpläne folgen in Abschnitt 3. Die AWS-Betriebs-E-Mail von SNS bestätigen. Der erste Aufruf kann mehrere Minuten dauern. Bei einem Fehler den Stack und die zugehörigen Ereignisse in CloudFormation prüfen.
 
 **Abrufzeiten** · Der Prüfer ruft die freigegebenen Familien nacheinander mit einer Sekunde Pause ab. Mit `--pause-ms 2000` lässt sich die Pause beim Deployment beispielsweise auf zwei Sekunden erhöhen. Der Parameter gilt je Deployment. Für Verbindungsaufbau, Lesen und den gesamten HTTP-Aufruf gelten 3, 5 und 8 Sekunden als Obergrenzen. Nach drei aufeinanderfolgenden Zeitüberschreitungen endet der Lauf vorzeitig. Die Prüf-Lambda hat insgesamt 90 Sekunden und beginnt bei weniger als 16 Sekunden Restzeit keine weitere Familie. Weitere Abrufe warten bis zum nächsten Lauf.
 
 ## 3. Google-Zugriff für die Versandfunktion
 
-**Bevorzugt mit kurzlebigen Zugangsdaten arbeiten.** Nach dem ersten Deployment mit ausgeschalteten Zeitplänen in Google Cloud eine [Workload Identity Federation für AWS](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-other-clouds) einrichten. Den AWS-Anbieter auf das richtige Konto und per Attributbedingung auf die ausgegebene Versandrolle eingrenzen. Nur dieser Rolle die Übernahme des FCM-Dienstkontos über `roles/iam.workloadIdentityUser` erlauben. Die IAM Service Account Credentials API und Security Token Service API aktivieren. Eine von Google generierte AWS-Konfiguration mit Service-Account-Impersonation verwenden. Nur vertrauenswürdige Konfigurationsdateien akzeptieren. Der Schlüssel des Google-Dienstkontos wird dabei nicht exportiert.
+Nach `provision` in Google Cloud eine [Workload Identity Federation für AWS](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-other-clouds) einrichten. Den AWS-Anbieter auf das richtige Konto und per Attributbedingung auf die ausgegebene Versandrolle eingrenzen. Nur dieser Rolle die Übernahme des FCM-Dienstkontos über `roles/iam.workloadIdentityUser` erlauben. Die IAM Service Account Credentials API und Security Token Service API aktivieren. Eine von Google generierte AWS-Konfiguration mit Service-Account-Impersonation verwenden. Nur vertrauenswürdige Konfigurationsdateien akzeptieren. Der Schlüssel des Google-Dienstkontos wird dabei nicht exportiert. Speichere die geprüfte Datei als `infra/local/google-wif.json`.
 
 ```bash
-WIF="infra/local/google-wif.json"
-python infra/deploy.py deploy --account "$ACCOUNT" --email "$ADMIN" --firebase-project "$PROJECT" --wif "$WIF"
+./gradlew :server:lambdaZip
+python infra/deploy.py check
+python infra/deploy.py deploy --account "$ACCOUNT" --email "$ADMIN" --firebase-project "$PROJECT"
 ```
 
-Bei allen späteren Updates `--wif` wieder angeben. Ohne diese Option verwendet die Versandfunktion den folgenden alternativen Weg.
-
-**Alternative über SSM** · Nur wenn kein Identitätsverbund eingerichtet wird, die JSON-Schlüsseldatei des Dienstkontos in der AWS-Konsole in der Region Frankfurt als Standard-Parameter vom Typ `SecureString` unter `/respool/fcm` mit AWS-verwaltetem Schlüssel hinterlegen. Maximal 4 KB. Diese private Datei unterscheidet sich von der Android-Datei `google-services.json`. Sie gehört weder ins Projekt noch in Befehlsargumente, APK oder Logs. Die Versandfunktion liest den Parameter erst bei einer Nachricht und hält die Anmeldedaten im laufenden Prozess. Bei Rotation die Funktion neu bereitstellen, einen Test durchführen und erst dann den alten Schlüssel entziehen.
+Der lokale Check prüft beide ZIPs. Das Deployment lädt `respool.zip` für API und Poll sowie `respool-dispatch.zip` für Dispatch hoch. Es ergänzt fehlende Familien, schreibt `app/src/main/assets/cloud.json` und deaktiviert die Zeitpläne. Für Updates genügt diese Befehlsfolge nach `stop`.
 
 ## 4. Erste Messung und App
 
@@ -98,7 +96,7 @@ python infra/deploy.py start --account "$ACCOUNT"
 python infra/deploy.py stop --account "$ACCOUNT"
 ```
 
-Die Befehle sind getrennte Aktionen. `start` aktiviert Prüfung und Versand sowie die Alarmierung bei zwei Zehn-Minuten-Intervallen ohne eine einzige erfolgreiche Familienmessung. Wenn alle Familien pausieren sollen, auch die Zeitpläne stoppen. `stop` deaktiviert beide Zeitpläne und entfernt den zugehörigen Alarm. Bereits laufende Aufrufe können noch enden. API, Datenbank und Benutzer bleiben bestehen. Vor Updates zuerst stoppen, das ZIP neu bauen, erneut bereitstellen und danach bewusst starten. Die Deployment-Routine setzt die Zeitpläne am Ende auf „aus“.
+Die Befehle sind getrennte Aktionen. `start` aktiviert Prüfung und Versand sowie die Alarmierung bei zwei Zehn-Minuten-Intervallen ohne eine einzige erfolgreiche Familienmessung. Wenn alle Familien pausieren sollen, auch die Zeitpläne stoppen. `stop` deaktiviert beide Zeitpläne und entfernt den zugehörigen Alarm. Bereits laufende Aufrufe können noch enden. API, Datenbank und Benutzer bleiben bestehen. Vor Updates zuerst stoppen, beide ZIPs neu bauen, erneut bereitstellen und danach bewusst starten. Die Deployment-Routine setzt die Zeitpläne am Ende auf „aus“.
 
 ![Aufzeichnung eines Wechsels und Zustellung an Anna](../project/diagrams/ablauf.svg)
 
@@ -110,7 +108,7 @@ Die Befehle sind getrennte Aktionen. `start` aktiviert Prüfung und Versand sowi
 - Mindestens 48 Stunden beobachten. In den Loggruppen `/aws/lambda/respool-*` die Fehler, abgebrochenen Läufe und Zeiten prüfen. Ziel sind mindestens 99 % erfolgreiche Messungen je aktiver Familie. Bei 429 gilt die Shop-Wartezeit, bei 403 pausiert der Poller mindestens einen Tag. Vor einer Ausweitung erst Ursache und Freigabe klären.
 - CloudWatch-Alarme überwachen Funktionsfehler, wiederholte Abruffehler, ausgelassene Familien, Versandfehler, Rückstau und Schreibdrosselung. Das kontoweite Budget warnt ab mehr als 0,10 USD tatsächlichen Kosten. Freikontingent und Verbrauch aller Dienste separat überwachen. Zur Monatsprognose die Summe der Lambda-Dauern in Sekunden je Funktion mit 0,5 GB multiplizieren und auf die Monatslänge hochrechnen. Bei 75 % der verfügbaren GB-s Familien reduzieren. Bei 90 % Zeitpläne prüfen und gegebenenfalls stoppen. Diese zwei Schwellen erfordern eine Entscheidung des Betreibers.
 - Bei einem Kundenwunsch liegt unter `REQUEST` eine Zeile mit dem Slug. Zur Freigabe in `FAMILY_CONFIG` das Feld `enabled` auf true ändern. Neue Familien nur nach Prüfung des EU-Produktlinks mit gültigem Slug und Namen anlegen. Nach Deaktivierung bleibt die Historie bis zum Ablauf verfügbar. Die nächste Freigabe setzt einen neuen Ausgangswert.
-- Abmelden entfernt die Gerätebindung und löscht den lokalen Cache. Ein Konto vor der Löschung in Cognito anhand seiner eindeutigen `sub` verifizieren. `python infra/deploy.py purge-user --account "$ACCOUNT" --sub UUID` deaktiviert und löscht das angegebene Konto mit Abos und Gerätebindungen unwiderruflich. Die gemeinsame Historie bleibt. Beim Entfernen der ganzen Installation zuerst stoppen, anschließend die direkt angelegten Scheduler-Regeln und Lambda-Funktionen einschließlich URL entfernen. Dann den CloudFormation-Stack prüfen. Tabelle und Benutzerpool sind durch Löschschutz und Retain geschützt und müssen bei einer ausdrücklich gewünschten Löschung getrennt behandelt werden. Auch SSM-Parameter und Google-Berechtigungen separat entfernen.
+- Abmelden entfernt die Gerätebindung und löscht den lokalen Cache. Ein Konto vor der Löschung in Cognito anhand seiner eindeutigen `sub` verifizieren. `python infra/deploy.py purge-user --account "$ACCOUNT" --sub UUID` deaktiviert und löscht das angegebene Konto mit Abos und Gerätebindungen unwiderruflich. Die gemeinsame Historie bleibt. Beim Entfernen der ganzen Installation zuerst stoppen, anschließend die direkt angelegten Scheduler-Regeln und Lambda-Funktionen einschließlich URL entfernen. Dann den CloudFormation-Stack prüfen. Tabelle und Benutzerpool sind durch Löschschutz und Retain geschützt und müssen bei einer ausdrücklich gewünschten Löschung getrennt behandelt werden. Auch WIF-Zuordnung und Google-Berechtigungen separat entfernen.
 
 ### Kapazität und Laufzeit
 

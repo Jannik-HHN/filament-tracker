@@ -202,8 +202,11 @@ Die App verwendet weder dessen Daten noch dessen Quellcode.
 
 ## Bauen und installieren
 
+[Gradle-Befehle für App, Server und Tests](docs/project/gradle.md)
+
 Für alle Module genügt ein JDK 21. [JDK 21 unter Windows in Android Studio einrichten](docs/server/manuell.md#21-projekt-öffnen-und-jdk-21-einrichten).
 Der Server erzeugt Java-21-Bytecode für AWS Lambda. `app` und `shared` behalten das JVM-Ziel 17 für Android.
+Für beide Lambda-ZIPs benötigt Gradle die [AWS-WIF-Konfiguration](docs/server/manuell.md#82-workload-identity-federation) unter `infra/local/google-wif.json`.
 Für den Build im Terminal unter Linux oder macOS die Pfade an die eigene Installation anpassen.
 
 ```sh

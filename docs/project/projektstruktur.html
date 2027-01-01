@@ -13,11 +13,12 @@ aside{background:#fff4da;border-left:4px solid #e5a436;color:#533903;padding:14p
 table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{text-align:left;padding:12px;vertical-align:top;overflow-wrap:anywhere}th{background:#e5efef;color:#135452}th:first-child{width:34%}td{border-bottom:1px solid #dde7ea}td:first-child{font-weight:600}li{margin-bottom:8px}
 @media(max-width:640px){table,tbody,tr,td{display:block}thead{display:none}td{padding:8px 0 14px}td:first-child{border:0;padding:14px 0 0}pre{font-size:12px}}
 @media print{body{font-size:10pt;background:white}main{width:100%;margin:0}nav{display:none}header,section{padding:0;border:0}header,header code,pre,code{background:white;color:black}pre{font-size:9pt;overflow:visible;padding:0}tr,aside,pre{break-inside:avoid}h2{break-after:avoid}}
+#gradle pre{white-space:pre-wrap;overflow-wrap:anywhere}#gradle pre code{background:transparent;color:inherit;padding:0}
 </style></head><body><main><header>
 <h1>ReSpool – Projektstruktur und Git</h1>
 <p>Drei Gradle-Module bilden die Anwendung. <code>app/</code> läuft auf Android, <code>server/</code> auf AWS Lambda. Beide verwenden <code>shared/</code>. Die Python-Skripte in <code>infra/</code> richten die Infrastruktur ein.</p>
 <aside><strong>Vor dem Aufräumen</strong> prüfe, ob du für ein laufendes Update noch Pakete zur Wiederherstellung brauchst. Gradle kann beim Bereinigen alle Dateien in den Build-Ordnern löschen.</aside>
-<nav aria-label="Inhalt"><a href="#s1">Baum</a><a href="#s2">Zuständigkeiten</a><a href="#s3">Build-Ausgaben</a><a href="#s4">Lokale Dateien</a><a href="#s5">Git</a></nav></header>
+<nav aria-label="Inhalt"><a href="#s1">Baum</a><a href="#s2">Zuständigkeiten</a><a href="#s3">Build-Ausgaben</a><a href="#s4">Lokale Dateien</a><a href="#s5">Git</a><a href="#gradle">Gradle-Befehle</a></nav></header>
 <section id="s1"><h2>1. Ordner auf einen Blick</h2>
 <pre>ReSpool/
 ├── app/
@@ -71,11 +72,11 @@ table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{text-align:le
 <tr><td><code>**/build/</code></td><td>Jeder Modul-Build erzeugt je nach Aufgabe Klassen, generierten Code, Zwischenstände und temporäre Dateien. Auch <code>reports/</code> und <code>test-results/</code> entstehen beim jeweiligen Prüf- oder Testlauf.</td></tr>
 <tr><td><code>app/build/outputs/apk/debug/app-debug.apk</code></td><td>Android-Debugpaket aus <code>./gradlew :app:assembleDebug</code>.</td></tr>
 <tr><td><code>shared/build/libs/</code>, <code>server/build/libs/</code></td><td>JVM-Bibliotheken aus <code>./gradlew :shared:jar :server:jar</code>.</td></tr>
-<tr><td><code>server/build/distributions/respool.zip</code></td><td>Basisarchiv für Lambda aus <code>./gradlew :server:lambdaZip</code>. Eine angepasste WIF-Konfiguration ist darin noch nicht enthalten.</td></tr>
+<tr><td><code>server/build/distributions/respool.zip</code></td><td>Paket für API und Poll. <code>./gradlew :server:lambdaZip</code> erzeugt daneben <code>respool-dispatch.zip</code> mit WIF für Dispatch.</td></tr>
 <tr><td><code>infra/.venv/</code>, <code>__pycache__/</code></td><td>Python-Umgebung aus <code>python3 -m venv infra/.venv</code> und Installation von <code>infra/requirements.txt</code>. Python erstellt den Bytecode-Cache beim Import.</td></tr>
 <tr><td><code>dynamodb-local-metadata.json</code></td><td>Laufzeitmetadaten von DynamoDB Local. Sie entstehen bei lokaler Nutzung und gehören nicht zum produktiven Datenbestand.</td></tr>
 </tbody></table>
-<aside><strong>Versand mit WIF</strong> – Die lokale Konfiguration liegt unter <code>infra/local/google-wif.json</code>. Git ignoriert <code>infra/local/</code>. Sichere die Konfiguration separat. Für jedes Update erstellst du das Versandpaket aus dem neuen Basisarchiv und der passenden Konfiguration.</aside>
+<aside><strong>Versand mit WIF</strong> – Die lokale Konfiguration liegt unter <code>infra/local/google-wif.json</code>. Git ignoriert <code>infra/local/</code>. Sichere die Konfiguration separat. Gradle fügt die Datei automatisch nur dem Versandpaket hinzu.</aside>
 </section>
 <section id="s4"><h2>4. Was bleibt lokal und warum?</h2>
 <p>Die folgenden Regeln ergänzen die automatisch erzeugten Dateien aus Abschnitt 3. Maßgeblich ist die <code>.gitignore</code> im Projektstamm. Ignorierte Konfiguration kann für den Betrieb unverzichtbar sein.</p>
@@ -94,4 +95,45 @@ table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{text-align:le
 <section id="s5"><h2>5. Was gehört ins Repository?</h2>
 <ul><li><strong>Quellen und Tests</strong> einschließlich Android-Ressourcen, Manifest, Gradle-Konfiguration, Infrastrukturcode, Familienliste und bereinigten Vorlagen.</li><li><strong>Gradle Wrapper</strong> einschließlich <code>gradlew</code>, <code>gradlew.bat</code>, <code>gradle/wrapper/gradle-wrapper.jar</code> und <code>gradle-wrapper.properties</code>. Auch das JAR gehört dazu, damit der Build ohne vorinstalliertes Gradle starten kann.</li><li><strong>Dokumentation und Vorschauen</strong> einschließlich <code>.puml</code> und der zugehörigen <code>.svg</code>-Dateien. Die SVGs sind regenerierbar und erlauben die Vorschau ohne PlantUML. Die Projektübersicht in Markdown und HTML gemeinsam aktualisieren.</li></ul>
 <p>Vor einem Commit zeigt <code>git status --short --ignored</code> neue Dateien mit <code>??</code> und ignorierte mit <code>!!</code>. Mit <code>git check-ignore -v -- &lt;Pfad&gt;</code> lässt sich die passende Regel ermitteln. Bereits versionierte Dateien bleiben trotz einer später ergänzten Ignore-Regel in Git.</p>
+</section>
+<section id="gradle"><h2>6. Gradle-Befehle für ReSpool</h2>
+<p>Alle Beispiele starten im Projektstamm. Unter Windows in PowerShell ersetzt du <code>./gradlew</code> durch <code>.\gradlew.bat</code>. Der Wrapper lädt die im Projekt festgelegte Gradle-Version. Für den ersten Build brauchst du Internet, JDK 21 und für die App das Android SDK 35. Die Pfade stehen in der <code>README.md</code> unter „Bauen und installieren“.</p>
+<p>Bei <code>./gradlew :server:lambdaZip</code> wählt <code>:server</code> das Modul und <code>lambdaZip</code> die Aufgabe. Gradle führt benötigte Abhängigkeiten automatisch aus. Du kannst mehrere Aufgaben in einem Aufruf kombinieren.</p>
+<h3>Häufige Aufgaben</h3>
+<table><thead>
+<tr><th>Ziel</th><th>Befehl</th><th>Ergebnis</th></tr>
+</thead><tbody>
+<tr><td>Android-App bauen</td><td><code>./gradlew :app:assembleDebug</code></td><td>Erstellt die Debug-APK unter <code>app/build/outputs/apk/debug/app-debug.apk</code>.</td></tr>
+<tr><td>App auf einem Gerät installieren</td><td><code>./gradlew :app:installDebug</code></td><td>Baut und installiert die Debug-APK auf verbundenen Geräten oder Emulatoren. Für ein Update muss die Signatur passen.</td></tr>
+<tr><td>Serverpaket bauen</td><td><code>./gradlew :server:lambdaZip</code></td><td>Erzeugt <code>respool.zip</code> und <code>respool-dispatch.zip</code> in <code>server/build/distributions/</code>. Nur das Versandpaket enthält die erforderliche <code>infra/local/google-wif.json</code> neben <code>lib/</code>.</td></tr>
+<tr><td>JVM-Bibliotheken bauen</td><td><code>./gradlew :shared:jar :server:jar</code></td><td>Erzeugt die einzelnen JARs in <code>shared/build/libs/</code> und <code>server/build/libs/</code>. Für Lambda verwende die ZIPs.</td></tr>
+<tr><td>Shop-Parser testen</td><td><code>./gradlew :shared:test</code></td><td>Prüft unter anderem Produktlinks, Varianten, Mengen und fehlerhafte Shop-Antworten.</td></tr>
+<tr><td>Server testen</td><td><code>./gradlew :server:test</code></td><td>Prüft unter anderem API, Prüfablauf und Versand. Der DynamoDB-Integrationstest ist separat zuschaltbar.</td></tr>
+<tr><td>App testen</td><td><code>./gradlew :app:testDebugUnitTest</code></td><td>Führt lokale JVM- und Robolectric-Tests für die Debug-Variante aus. Ein Emulator ist dafür entbehrlich.</td></tr>
+<tr><td>Android-Code analysieren</td><td><code>./gradlew :app:lintDebug</code></td><td>Sucht statisch nach Android-Problemen. Bericht unter <code>app/build/reports/lint-results-debug.html</code>.</td></tr>
+</tbody></table>
+<p><strong>App-Konfiguration</strong> – Ohne <code>app/src/main/assets/cloud.json</code> baut das Projekt die lokale App. Ist die Datei vorhanden, erwartet Gradle auch <code>app/google-services.json</code> für <code>de.respool</code>. Das prüft das App-Buildskript <code>app/build.gradle.kts</code> bereits beim Konfigurieren des Projekts.</p>
+<p><strong>Server-Update</strong> – Für die Ersteinrichtung und jedes Update verwendest du nach der WIF-Einrichtung denselben Befehl <code>./gradlew :server:lambdaZip</code>. Die Update-Anleitung (<code>docs/server/update.md</code>) erklärt die Paketwahl und den Upload.</p>
+<h3>Build und Tests zusammen ausführen</h3>
+<pre><code>./gradlew :shared:test :server:test :server:lambdaZip :app:assembleDebug :app:testDebugUnitTest :app:lintDebug</code></pre>
+<p>Dieser Aufruf kombiniert die drei Testsuiten mit beiden Server-ZIPs, Debug-APK und Lint. Er installiert keine App und ändert keine AWS-Ressourcen. Mit <code>--dry-run</code> siehst du vorab, welche Aufgaben Gradle einplant. <code>UP-TO-DATE</code> bedeutet, dass Gradle vorhandene Ergebnisse wiederverwenden konnte.</p>
+<p>Die HTML-Testberichte liegen jeweils unter <code>&lt;Modul&gt;/build/reports/tests/&lt;Aufgabe&gt;/index.html</code>, etwa für die App unter <code>app/build/reports/tests/testDebugUnitTest/index.html</code>. Für eine einzelne Testklasse verwende beispielsweise <code>./gradlew :shared:test --tests 'de.respool.data.ShopParserTest'</code>.</p>
+<h3>Optionale Integrationstests</h3>
+<p>Die folgenden Beispiele setzen Umgebungsvariablen für einen Aufruf in Bash. In PowerShell setzt du sie vor dem Aufruf etwa mit <code>$env:FILAMENT_LIVE_TESTS = '1'</code> und entfernst sie danach mit <code>Remove-Item Env:FILAMENT_LIVE_TESTS</code>. Für DynamoDB verwende entsprechend <code>DYNAMODB_LOCAL</code>.</p>
+<ul>
+<li><code>FILAMENT_LIVE_TESTS=1 ./gradlew :shared:test --rerun-tasks</code> ruft echte Produktseiten im EU-Shop ab. <code>--rerun-tasks</code> erzwingt die erneute Ausführung auch bei unverändertem Code.</li>
+<li><code>DYNAMODB_LOCAL=1 ./gradlew :server:test</code> aktiviert zusätzlich den Test gegen DynamoDB Local auf <code>127.0.0.1:18088</code>. Starte vorher die temporäre Testdatenbank wie in Abschnitt 1 von <code>docs/server/betrieb.md</code> beschrieben.</li>
+</ul>
+<h3>Aufgaben finden und Fehler eingrenzen</h3>
+<table><thead>
+<tr><th>Befehl</th><th>Wirkung</th></tr>
+</thead><tbody>
+<tr><td><code>./gradlew tasks --all</code></td><td>Listet alle verfügbaren Aufgaben des konfigurierten Projekts auf, einschließlich automatisch erzeugter Plugin-Aufgaben.</td></tr>
+<tr><td><code>./gradlew :app:tasks --all</code></td><td>Beschränkt die Liste auf das App-Modul.</td></tr>
+<tr><td><code>./gradlew help --task :server:lambdaZip</code></td><td>Zeigt Pfad, Typ, verfügbare Optionen und, sofern vorhanden, die Beschreibung der Aufgabe.</td></tr>
+<tr><td><code>./gradlew :server:javaToolchains</code></td><td>Zeigt die von Gradle gefundenen Java-Installationen. Prüfe bei Toolchain-Fehlern, ob JDK 21 dabei ist.</td></tr>
+<tr><td><code>./gradlew --stop</code></td><td>Beendet die Gradle-Daemons der verwendeten Version. Hilfreich nach einem JDK-Wechsel.</td></tr>
+<tr><td><code>./gradlew :app:clean</code></td><td>Löscht die Build-Ausgaben des App-Moduls.</td></tr>
+<tr><td><code>./gradlew clean</code></td><td>Löscht die Build-Verzeichnisse aller drei Module einschließlich APKs, ZIPs und Testberichten. Sichere dort abgelegte eigene Dateien vorher.</td></tr>
+</tbody></table>
 </section></main></body></html>

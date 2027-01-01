@@ -60,11 +60,11 @@ Diese Ausgaben sind lokal und über die angegebenen Werkzeuge wiederherstellbar.
 | `**/build/` | Jeder Modul-Build erzeugt je nach Aufgabe Klassen, generierten Code, Zwischenstände und temporäre Dateien. Auch `reports/` und `test-results/` entstehen beim jeweiligen Prüf- oder Testlauf. |
 | `app/build/outputs/apk/debug/app-debug.apk` | Android-Debugpaket aus `./gradlew :app:assembleDebug`. |
 | `shared/build/libs/`, `server/build/libs/` | JVM-Bibliotheken aus `./gradlew :shared:jar :server:jar`. |
-| `server/build/distributions/respool.zip` | Basisarchiv für Lambda aus `./gradlew :server:lambdaZip`. Eine angepasste WIF-Konfiguration ist darin noch nicht enthalten. |
+| `server/build/distributions/respool.zip` | Paket für API und Poll. `./gradlew :server:lambdaZip` erzeugt daneben `respool-dispatch.zip` mit WIF für Dispatch. |
 | `infra/.venv/`, `__pycache__/` | Python-Umgebung aus `python3 -m venv infra/.venv` und Installation von `infra/requirements.txt`. Python erstellt den Bytecode-Cache beim Import. |
 | `dynamodb-local-metadata.json` | Laufzeitmetadaten von DynamoDB Local. Sie entstehen bei lokaler Nutzung und gehören nicht zum produktiven Datenbestand. |
 
-**Versand mit WIF** – Die lokale Konfiguration liegt unter `infra/local/google-wif.json`. Git ignoriert `infra/local/`. Sichere die Konfiguration separat. Für jedes Update erstellst du das Versandpaket aus dem neuen Basisarchiv und der passenden Konfiguration.
+**Versand mit WIF** – Die lokale Konfiguration liegt unter `infra/local/google-wif.json`. Git ignoriert `infra/local/`. Sichere die Konfiguration separat. Gradle fügt die Datei automatisch nur dem Versandpaket hinzu.
 
 ## 4. Was bleibt lokal und warum?
 

@@ -7,11 +7,12 @@ import re
 import time
 import zipfile
 
-from stack import FUNCTIONS, PARAMETER, PREFIX, REGION, TABLE, function, template
+from stack import FUNCTIONS, PREFIX, REGION, TABLE, function, template
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-ZIP = ROOT / "server/build/distributions/respool.zip"
+DIST = ROOT / "server/build/distributions"
+WIF = HERE / "local/google-wif.json"
 ASSET = ROOT / "app/src/main/assets/cloud.json"
 GOOGLE_SERVICES = ROOT / "app/google-services.json"
 FAMILIES = json.loads((HERE / "families.json").read_text())
@@ -28,23 +29,29 @@ def verify_firebase(settings, project=None):
         raise ValueError("Firebase project ID missing or different from --firebase-project")
 
 
-def package(wif):
-    # Lambda's Java runtime loads the jars in lib/. No artifact bucket required.
-    buf = io.BytesIO(ZIP.read_bytes())
-    with zipfile.ZipFile(buf, "a") as archive:
+def package(path, wif=None):
+    code = path.read_bytes()
+    if len(code) >= 50 * 1024**2:
+        raise ValueError("Lambda ZIP too large for direct upload")
+    with zipfile.ZipFile(io.BytesIO(code)) as archive:
+        if sum(x.file_size for x in archive.infolist()) >= 250 * 1024**2:
+            raise ValueError("Unpacked Lambda package too large")
         with zipfile.ZipFile(io.BytesIO(archive.read("lib/server.jar"))) as server:
             for name in FUNCTIONS:
                 server.getinfo(f"de/respool/server/{name}Handler.class")
-        if wif:
-            config = json.loads(wif.read_text())
-            if config.get("type") != "external_account" or config.get("subject_token_type") != "urn:ietf:params:aws:token-type:aws4_request":
+        if wif is None:
+            if "google-wif.json" in archive.namelist():
+                raise ValueError("Unexpected WIF configuration in base ZIP")
+        else:
+            if archive.read("google-wif.json") != wif.read_bytes():
+                raise ValueError("Dispatch ZIP differs from local WIF configuration")
+            config = json.loads(archive.read("google-wif.json"))
+            if (config.get("type") != "external_account" or
+                    config.get("subject_token_type") != "urn:ietf:params:aws:token-type:aws4_request" or
+                    config.get("credential_source", {}).get("environment_id") != "aws1" or
+                    not config.get("service_account_impersonation_url") or "private_key" in config):
                 raise ValueError("Expected Google AWS external account configuration")
-            archive.writestr("google-wif.json", json.dumps(config))
-        if sum(x.file_size for x in archive.infolist()) >= 250 * 1024**2:
-            raise ValueError("Unpacked Lambda package too large")
-    if len(buf.getvalue()) >= 50 * 1024**2:
-        raise ValueError("Lambda ZIP too large for direct upload")
-    return buf.getvalue()
+    return code
 
 
 def outputs(cfn):
@@ -145,17 +152,20 @@ def schedules(session, out, active):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["check", "deploy", "start", "stop", "invite", "purge-user"],
+    parser.add_argument("command", choices=["check", "provision", "deploy", "start", "stop", "invite", "purge-user"],
                         nargs="?", default="check")
     parser.add_argument("--account")
     parser.add_argument("--email")
     parser.add_argument("--sub")
     parser.add_argument("--firebase-project")
-    parser.add_argument("--wif", type=Path)
     parser.add_argument("--pause-ms", type=int, default=1000)
     args = parser.parse_args()
     if args.command in ("check", "deploy"):
-        code = package(args.wif)
+        try:
+            code = package(DIST / "respool.zip")
+            dispatch = package(DIST / "respool-dispatch.zip", WIF)
+        except (OSError, KeyError, ValueError, zipfile.BadZipFile) as error:
+            parser.error(f"{error}. Check infra/local/google-wif.json and run ./gradlew :server:lambdaZip")
         if GOOGLE_SERVICES.exists():
             try:
                 verify_firebase(json.loads(GOOGLE_SERVICES.read_text()), args.firebase_project)
@@ -166,13 +176,13 @@ def main():
             print("No app/google-services.json yet. Add it before building the push-enabled app.")
         if not 1000 <= args.pause_ms <= 10000:
             parser.error("--pause-ms must be between 1000 and 10000")
-        print(f"Lambda ZIP {len(code)} bytes, {sum(c['enabled'] for c in FAMILIES.values())} active families")
+        print(f"Lambda ZIPs {len(code)} and {len(dispatch)} bytes, {sum(c['enabled'] for c in FAMILIES.values())} active families")
     if args.command == "check":
         print("Offline check only. No AWS calls.")
         return
     if not args.account or not re.fullmatch(r"[0-9]{12}", args.account):
         parser.error("--account is required")
-    if args.command in ("deploy", "invite") and not args.email:
+    if args.command in ("provision", "deploy", "invite") and not args.email:
         parser.error("--email is required")
     if args.command == "deploy" and not args.firebase_project:
         parser.error("--firebase-project is required")
@@ -181,6 +191,10 @@ def main():
     if session.client("sts").get_caller_identity()["Account"] != args.account:
         raise ValueError("Wrong AWS account")
     cfn = session.client("cloudformation")
+    if args.command == "provision":
+        out = provision(cfn, args.email)
+        print("Dispatch role for Workload Identity Federation:", out["DispatchRole"])
+        return
     if args.command != "deploy":
         out = outputs(cfn)
         if args.command in ("start", "stop"):
@@ -211,16 +225,13 @@ def main():
     lam = session.client("lambda")
     config = dict(region=REGION, pool=out["UserPool"], identityPool=out["Identities"],
                   clientId=out["Client"], login=out["Login"])
-    push = {"FIREBASE_PROJECT": args.firebase_project}
-    if args.wif:
-        push["GOOGLE_APPLICATION_CREDENTIALS"] = "/var/task/google-wif.json"
-    else:
-        push["FCM_PARAMETER"] = PARAMETER
+    push = {"FIREBASE_PROJECT": args.firebase_project,
+            "GOOGLE_APPLICATION_CREDENTIALS": "/var/task/google-wif.json"}
     envs = {"Dispatch": push, "Poll": {"PAUSE_MS": str(args.pause_ms)},
             "Api": {"ISSUER": f"https://cognito-idp.{REGION}.amazonaws.com/{out['UserPool']}",
                     "CLIENT_ID": out["Client"]}}
     for name in FUNCTIONS:
-        install(lam, name, code, envs[name], out[name + "Role"])
+        install(lam, name, dispatch if name == "Dispatch" else code, envs[name], out[name + "Role"])
     try:
         url = lam.update_function_url_config(FunctionName=function("Api"), AuthType="AWS_IAM")
     except lam.exceptions.ResourceNotFoundException:

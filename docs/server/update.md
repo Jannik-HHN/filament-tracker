@@ -12,11 +12,9 @@ Baue im Projektstamm mit JDK 21 das neue Serverpaket.
 ./gradlew :server:test :server:lambdaZip
 ```
 
-Das Ergebnis liegt unter `server/build/distributions/respool.zip`. Prüfe vor dem Upload die Umgebungsvariablen von `respool-dispatch` anhand der Tabelle unten.
+Gradle baut beide ZIPs in `server/build/distributions/`. Voraussetzung ist die geprüfte `infra/local/google-wif.json` aus [Abschnitt 8.2](manuell.md#82-workload-identity-federation). Prüfe vor dem Upload die Dispatch-Umgebungsvariable in der Tabelle unten. Bei der Umstellung auf WIF richte zuerst die Freigabe für die Versandrolle ein. Entferne nach erfolgreichem Push-Test überholte Berechtigungen und widerrufe bisherige Dienstkontoschlüssel.
 
-- **Manuelle Einrichtung mit WIF** – Kopiere das neue ZIP als `respool-dispatch.zip`. Füge die geprüfte `infra/local/google-wif.json` im ZIP direkt neben `lib/` ein. Die [manuelle Anleitung](manuell.md) beschreibt in Abschnitt 8.2 auch den erneuten Download bei Google. Belasse das Basisarchiv unverändert.
-- **Manuelle Einrichtung mit FCM_PARAMETER** – Verwende das Basisarchiv für alle drei Funktionen.
-- **CloudFormation** – Folge dem [Skriptweg](betrieb.md) mit `stop`, `deploy` und nach erfolgreichem Test `start`. Behalte die bisherige Abrufpause bei. Bei WIF übergib beim Deployment `--wif infra/local/google-wif.json`. Das Skript verpackt die Datei selbst. Überspringe den manuellen Upload in Abschnitt 1.
+Bei CloudFormation folge dem [Skriptweg](betrieb.md) mit `stop`, `deploy` und nach erfolgreichem Test `start`. Behalte die bisherige Abrufpause bei. Überspringe den manuellen Upload in Abschnitt 1.
 
 ## 1. Server über die AWS-Konsole aktualisieren
 
@@ -29,7 +27,6 @@ Das Ergebnis liegt unter `server/build/distributions/respool.zip`. Prüfe vor de
 | `respool-api` | `respool.zip` |
 | `respool-poll` | `respool.zip` |
 | `respool-dispatch` mit `GOOGLE_APPLICATION_CREDENTIALS=/var/task/google-wif.json` | `respool-dispatch.zip` |
-| `respool-dispatch` mit `FCM_PARAMETER` und ohne `GOOGLE_APPLICATION_CREDENTIALS` | `respool.zip` |
 
 4. Teste in der Lambda-Konsole die API mit `{"headers":{}}`. Erwartet wird `statusCode` 401. Aktiviere im Scheduler zuerst den Versand, danach die Prüfung. Aktiviere die vorher abgeschalteten Alarmaktionen wieder. Kontrolliere beim nächsten Zehn-Minuten-Takt die Poll-Ausgabe in CloudWatch. Bei störungsfreiem Betrieb stehen dort `failed=0`, `skipped=0` und `reason="ok"`.
 

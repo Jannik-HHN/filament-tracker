@@ -175,7 +175,7 @@ Für den nächsten Abschnitt reicht die AWS-Kontonummer. Die restlichen Werte en
 
 **Wichtig für spätere Updates** · Diese Einrichtung hat keinen CloudFormation-Stack. Die [automatisierte Variante](betrieb.md) liest Stack-Ausgaben und verwaltet zum Teil dieselben Namen. Verwende für diese manuelle Installation auch für Einladungen, Start, Stopp und Updates die Konsole. Ein späterer Wechsel erfordert eine geplante Übernahme der bestehenden Ressourcen.
 
-## 2. Lokales Paket
+## 2. Lokale Vorbereitung
 
 **Wo du jetzt arbeitest** · Auf deinem PC in Android Studio. Für diesen Schritt brauchst du keine Anmeldung bei AWS. Unter „Projektstamm“ ist der Ordner gemeint, in dem `gradlew`, `app/`, `shared/` und `server/` nebeneinander liegen.
 
@@ -208,20 +208,13 @@ Du brauchst für alle drei Module nur **ein vollständiges JDK 21**. Der Server 
    .\gradlew.bat :server:javaToolchains
    ```
 
-### 2.2 Server-ZIP bauen
+### 2.2 SDK und Dateien prüfen
 
 1. Öffne **Tools → SDK Manager**. Prüfe unter **SDK Platforms** die Android-Plattform 35 und unter **SDK Tools → Show Package Details** die Android SDK Build-Tools 35.0.0. Installiere fehlende Pakete mit **Apply**. Für ein späteres Update einer vorhandenen ReSpool-App brauchst du denselben Android-Signaturschlüssel.
-2. Öffne **View → Tool Windows → Gradle**. Klicke auf **Execute Gradle Task**, gib `:server:lambdaZip` ein und warte auf **BUILD SUCCESSFUL**. Alternativ kannst du im Projektstamm unter Windows in PowerShell `.\gradlew.bat :server:lambdaZip` ausführen. Das Terminal verwendet für den Gradle-Start `JAVA_HOME` oder Java aus dem `PATH`. Wenn Java nur in Android Studio eingerichtet ist, nutze das Gradle-Fenster. Unter Linux oder macOS lautet der Terminalbefehl
+2. Lege außerhalb des Repositorys einen Arbeitsordner für die angepassten [IAM-Vorlagen](templates/iam) an. Öffne JSON-Dateien mit einem Texteditor. Die Dateien `operations.json` und `setup-*.json` kennst du aus Abschnitt 1.6. Die übrigen Vorlagen verwendest du für die Rollen ab Abschnitt 6. Ersetze in den Rollen-Kopien **alle** Vorkommen von `ACCOUNT_ID`. `IDENTITY_POOL_ID` folgt in Abschnitt 7. Belasse die Anführungszeichen.
+3. Prüfe die vorhandene `app/google-services.json` lokal. Die Felder `project_info.project_id` und `client[].client_info.android_client_info.package_name` müssen zum gewählten Projekt und `de.respool` passen. Falls die Datei fehlt oder nur den früheren Paketnamen enthält, lade sie in Abschnitt 8.1 neu herunter. Ändere den Paketnamen in der Datei niemals von Hand.
 
-```bash
-./gradlew :server:lambdaZip
-```
-
-3. Öffne `server/build/distributions/respool.zip` im Archivmanager. Auf oberster Ebene liegt `lib/`, darin unter anderem `server.jar` und die weiteren JARs. Dieses Archiv ist der Server. Du lädst es später für Prüfung und API hoch. Der Versand bekommt je nach Google-Konfiguration eine eigene Kopie.
-4. Lege außerhalb des Repositorys einen Arbeitsordner für die angepassten [IAM-Vorlagen](templates/iam), die spätere Google-Konfiguration und eine Kopie des ZIPs an. Öffne JSON-Dateien mit einem Texteditor. Die Dateien `operations.json` und `setup-*.json` kennst du aus Abschnitt 1.6. Die übrigen Vorlagen verwendest du für die Rollen ab Abschnitt 6. Ersetze in den Rollen-Kopien **alle** Vorkommen von `ACCOUNT_ID`. `IDENTITY_POOL_ID` folgt in Abschnitt 7. Belasse die Anführungszeichen.
-5. Prüfe die vorhandene `app/google-services.json` lokal. Die Felder `project_info.project_id` und `client[].client_info.android_client_info.package_name` müssen zum gewählten Projekt und `de.respool` passen. Falls die Datei fehlt oder nur den früheren Paketnamen enthält, lade sie in Abschnitt 8.1 neu herunter. Ändere den Paketnamen in der Datei niemals von Hand.
-
-Gradle erstellt hier ausschließlich lokale Dateien. Du brauchst weder eine installierte AWS CLI noch einen laufenden Deployment-Prozess. Unter Windows heißt der Wrapper `gradlew.bat`.
+Die beiden Lambda-Pakete baust du in Abschnitt 8.2, sobald die WIF-Datei vorliegt.
 
 ## 3. Kosten und Betriebsmeldungen
 
@@ -368,9 +361,9 @@ Danach den Lesebefehl wiederholen. Wer ausschließlich Formulare verwenden möch
 4. In der [Google Cloud Console](https://console.cloud.google.com/) oben dasselbe Projekt anhand seiner ID auswählen. **IAM & Admin → Service Accounts → Create service account**. Name und ID `respool-fcm`. **Create and continue**.
 5. Dem Dienstkonto auf Projektebene die Rolle **Firebase Cloud Messaging API Admin** (`roles/firebasecloudmessaging.admin`) zuordnen. Weitere Benutzerrechte überspringen, abschließen und die E-Mail als `SERVICE_ACCOUNT` notieren. Unter **IAM & Admin → IAM** die Zuordnung prüfen. [FCM-Versand und Rollen](https://firebase.google.com/docs/cloud-messaging/send/v1-api)
 
-Wähle jetzt **genau einen** Weg für den Zugriff der Versandfunktion. Weg A verwendet kurzlebige Zugangsdaten. Weg B ist eine Alternative, falls die Föderation in deiner Umgebung nicht einsetzbar ist.
+Die Versandfunktion nutzt Workload Identity Federation (WIF) mit kurzlebigen Zugangsdaten.
 
-### 8.2 Weg A · Anmeldung ohne privaten Schlüssel
+### 8.2 Workload Identity Federation
 
 1. Google Cloud → **APIs & Services → Library**. Suche und aktiviere dort bei Bedarf die **Identity and Access Management (IAM) API**, **Cloud Resource Manager API**, **IAM Service Account Credentials API** und **Security Token Service API**. Die FCM-API aus 8.1 bleibt ebenfalls aktiv.
 2. **IAM & Admin → Workload Identity Federation → Create pool**. Einen eigenen Workload Identity Pool für ReSpool erstellen, z. B. Name `ReSpool` und ID `respool`. Pool aktiv lassen. Dieser Google-Pool ist von den beiden Cognito-Pools getrennt.
@@ -395,8 +388,8 @@ assertion.arn.startsWith('arn:aws:sts::ACCOUNT_ID:assumed-role/respool-dispatch/
 principalSet://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/respool/attribute.aws_role/respool-dispatch
 ```
 
-8. Zurück im Google-Pool → **Connected service accounts** → Download-Symbol beim Versandkonto. Im Dialog **Configure your application** den AWS-Provider wählen und **Download config** anklicken. Speichere die Datei als `google-wif.json`. Der Typ muss `external_account` sein. Prüfe `audience` auf Pool und Provider, `subject_token_type` auf `urn:ietf:params:aws:token-type:aws4_request` und `service_account_impersonation_url` auf die Dienstkonto-E-Mail. Ein Feld `private_key` darf nicht enthalten sein.
-9. Kopiere das lokale `respool.zip` als `respool-dispatch.zip` in deinen Arbeitsordner. Öffne die Kopie in einem ZIP-Archivmanager und füge `google-wif.json` ganz oben neben dem Ordner `lib` ein. Alternativ beide in einem leeren Ordner markieren und gemeinsam als ZIP komprimieren. Nach dem Öffnen muss die Struktur so aussehen.
+8. Zurück im Google-Pool → **Connected service accounts** → Download-Symbol beim Versandkonto. Im Dialog **Configure your application** den AWS-Provider wählen und **Download config** anklicken. Speichere die Datei unter `infra/local/google-wif.json` im Projekt. Lege den Ordner bei Bedarf an. Der Typ muss `external_account` sein. Prüfe `audience` auf Pool und Provider, `subject_token_type` auf `urn:ietf:params:aws:token-type:aws4_request` und `service_account_impersonation_url` auf die Dienstkonto-E-Mail. Ein Feld `private_key` darf nicht enthalten sein.
+9. Führe im Projektstamm `./gradlew :server:lambdaZip` aus. Unter Windows in PowerShell verwende `.\gradlew.bat :server:lambdaZip`. In Android Studio kannst du über View → Tool Windows → Gradle → Execute Gradle Task die Aufgabe `:server:lambdaZip` starten. Gradle baut beide ZIPs in `server/build/distributions/`. Warte auf `BUILD SUCCESSFUL`. Prüfe, dass `respool.zip` nur den Ordner `lib/` mit den JARs enthält. Das Versandpaket hat folgende Struktur.
 
 ```text
 respool-dispatch.zip
@@ -406,20 +399,9 @@ respool-dispatch.zip
     └── weitere JAR-Dateien
 ```
 
-10. Verwende diese Kopie ausschließlich für den Versand. Die beiden anderen Funktionen erhalten das ursprüngliche `respool.zip`. Weiter bei Abschnitt 9.
+10. Verwende `respool-dispatch.zip` ausschließlich für den Versand. Die beiden anderen Funktionen erhalten das ursprüngliche `respool.zip`. Weiter bei Abschnitt 9.
 
 [Google-Anleitung für AWS, Attributzuordnung und Download](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-other-clouds) · [Dienstkonto gezielt freigeben](https://docs.cloud.google.com/iam/docs/workload-download-cred-and-grant-access)
-
-### 8.3 Weg B · Verschlüsselter Schlüssel im Parameter Store
-
-**Nur für Weg B** · Der persönliche Zugang hat für Weg A keine Schreibrechte im Parameter Store. Bereite bei Bedarf [setup-ssm.json](templates/iam/setup-ssm.json) wie in 1.6 mit Kontonummer und Ablaufzeit vor. Erstelle sie als `ReSpoolSetupSSM` und weise sie befristet deinem Benutzer zu. Diese Richtlinie darf nur den angegebenen Parameter schreiben und Metadaten auflisten. Die weiter unten genannte Datei `dispatch-ssm-extra.json` ist dagegen die Leseberechtigung für die Versandrolle. Sie gehört ausschließlich zu dieser Rolle.
-
-1. Google Cloud → **IAM & Admin → Service Accounts** → Versandkonto → **Keys → Add key → Create new key → JSON**. Nur nutzen, wenn deine Organisation die Schlüsselerstellung erlaubt. Bei gesperrter Erstellung Weg A verwenden. [Google zu Dienstkontoschlüsseln](https://docs.cloud.google.com/iam/docs/keys-create-delete)
-2. Die Datei geschützt außerhalb des Projekts aufbewahren. Sie enthält einen privaten Schlüssel. Niemals in die App, ein ZIP, ein Git-Repository, einen Online-JSON-Editor oder eine Lambda-Umgebungsvariable kopieren.
-3. AWS in Frankfurt → **Systems Manager → Parameter Store → Create parameter**. Name `/respool/fcm`, Tier **Standard**, Type **SecureString**, KMS-Schlüssel **alias/aws/ssm**. Unter **Value** den vollständigen Inhalt der JSON-Datei als ein JSON-Objekt einsetzen. Der Standardparameter fasst maximal 4 KB. Bei Überschreitung Weg A wählen. [AWS-Anleitung](https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-create-console.html)
-4. IAM → nur bei `respool-dispatch` die zusätzliche Inline-Policy [dispatch-ssm-extra.json](templates/iam/dispatch-ssm-extra.json) mit ersetzter Kontonummer als `ReSpoolFcmParameter` hinzufügen. Die bereits vorhandene Versandrichtlinie bleibt erhalten.
-5. Für alle drei Funktionen das unveränderte `respool.zip` verwenden. Bei einer späteren Rotation den neuen Schlüssel zuerst hinterlegen, die Versandfunktion neu bereitstellen, eine erfolgreiche Zustellung abwarten und dann den alten Schlüssel bei Google sperren und löschen.
-
 
 ## 9. Lambda
 
@@ -432,7 +414,7 @@ respool-dispatch.zip
 | Funktionsname und gleichnamige IAM-Rolle | Handler unter Runtime settings | Timeout | ZIP |
 |---|---|---|---|
 | `respool-poll` | `de.respool.server.PollHandler` | 1 min 30 s | `respool.zip` |
-| `respool-dispatch` | `de.respool.server.DispatchHandler` | 0 min 45 s | Weg A `respool-dispatch.zip`, Weg B `respool.zip` |
+| `respool-dispatch` | `de.respool.server.DispatchHandler` | 0 min 45 s | `respool-dispatch.zip` |
 | `respool-api` | `de.respool.server.ApiHandler` | 0 min 30 s | `respool.zip` |
 
 1. **Create function / Create Event Function → Author from scratch**. Name, Runtime und Architektur eintragen. Unter **Change default execution role → Use an existing role** die gleichnamige Rolle wählen. **Create function**. Noch keine Trigger und keine URL hinzufügen.
@@ -455,10 +437,9 @@ respool-dispatch.zip
 | api | `ISSUER` | `https://cognito-idp.eu-central-1.amazonaws.com/USER_POOL_ID` |
 | api | `CLIENT_ID` | tatsächliche Android-App-Client-ID aus 7.1 |
 | dispatch | `FIREBASE_PROJECT` | tatsächliche Firebase-Projekt-ID aus 8.1 |
-| dispatch nur Weg A | `GOOGLE_APPLICATION_CREDENTIALS` | `/var/task/google-wif.json` |
-| dispatch nur Weg B | `FCM_PARAMETER` | `/respool/fcm` |
+| dispatch | `GOOGLE_APPLICATION_CREDENTIALS` | `/var/task/google-wif.json` |
 
-**Kontrolle** · Poll hat zwei, API und Dispatch haben jeweils drei selbst gesetzte Variablen. Bei `ISSUER` die Pool-ID mit Unterstrich einsetzen, ohne abschließendes `/`. Die Login-Domain kommt erst in die Android-Datei. Beim Wechsel auf Weg B den Eintrag `GOOGLE_APPLICATION_CREDENTIALS` vollständig entfernen, weil er im Code Vorrang hat.
+**Kontrolle** · Poll hat zwei, API und Dispatch haben jeweils drei selbst gesetzte Variablen. Bei `ISSUER` die Pool-ID mit Unterstrich einsetzen, ohne abschließendes `/`. Die Login-Domain kommt erst in die Android-Datei.
 
 `PAUSE_MS` steuert die Pause zwischen zwei Familien. 1.000 ms ist die Untergrenze. Der Server wartet höchstens drei Sekunden auf die Verbindung, fünf Sekunden beim Lesen und acht Sekunden je HTTP-Aufruf insgesamt. Nach drei aufeinanderfolgenden Zeitüberschreitungen endet der Lauf. Bei weniger als 16 Sekunden Restzeit beginnt keine weitere Familie.
 
@@ -706,7 +687,7 @@ Für Zeitpläne und neue Funktionspakete die befristeten Einrichtungsrechte aus 
 1. Bei geplanter Pause in CloudWatch unter **Alarms → All alarms** den Heartbeat markieren und **Actions → Disable actions** wählen. Das unterdrückt die Benachrichtigung. Der Alarm kann weiterhin den Zustand **ALARM** anzeigen.
 2. Im Scheduler beide Pläne deaktivieren, zuerst die Prüfung, dann den Versand. Beide Statuswerte kontrollieren. Begonnene Ausführungen können noch enden. Bereits an FCM übergebene Nachrichten lassen sich damit nicht zurückholen.
 3. Die API, die Datenbank und Benutzer bleiben bestehen. Die Zeitplanpause ist keine vollständige Kostensperre. Beim Wiederanlauf können noch frische Aufträge weiterverarbeitet werden.
-4. Für ein Serverupdate zuerst die bisher verwendeten ZIPs aufbewahren. Abschnitt 2 wiederholen, bei Weg A die WIF-Datei wieder in die Versandkopie aufnehmen und über **Code → Upload from** die drei Pakete aktualisieren. Handler und Variablen kontrollieren. Nach den Einzeltests die Pläne wie in Abschnitt 14 einschalten und die Heartbeat-Aktionen wieder aktivieren.
+4. Für ein Serverupdate zuerst die bisher verwendeten ZIPs aufbewahren. `./gradlew :server:lambdaZip` ausführen und über **Code → Upload from** die drei Funktionen gemäß Abschnitt 9 aktualisieren. Handler und Variablen kontrollieren. Nach den Einzeltests die Pläne wie in Abschnitt 14 einschalten und die Heartbeat-Aktionen wieder aktivieren.
 5. Solange URL, Login, IDs, Firebase-Konfiguration und App-Code gleich bleiben, genügt bei kompatiblen Serveränderungen der Austausch der ZIPs. Bei App-Änderungen den Build mit demselben Signaturschlüssel wiederholen.
 
 ### 15.3 Benutzerzugriff beenden
@@ -720,7 +701,7 @@ Eine Abmeldung in der App betrifft das jeweilige Gerät. Für eine Kontosperre d
 Für eine vorübergehende Pause genügen die Schritte oben. Bei einer endgültigen Löschung zuerst festlegen, welche Verläufe und Benutzerdaten erhalten bleiben sollen. Dann in dieser Reihenfolge vorgehen.
 
 1. Geräte nach Möglichkeit abmelden, beide Zeitpläne stoppen und anschließend löschen.
-2. API-URL und alle drei Lambda-Funktionen entfernen. Bei Google die Zuordnung zum Dienstkonto und den nur hierfür verwendeten WIF-Provider entfernen. Bei Weg B auch den privaten Schlüssel widerrufen und den SSM-Parameter löschen.
+2. API-URL und alle drei Lambda-Funktionen entfernen. Bei Google die Zuordnung zum Dienstkonto und den nur hierfür verwendeten WIF-Provider entfernen.
 3. Alarme, Metrikfilter, Loggruppen und das projektspezifische SNS-Topic entfernen. Die fünf IAM-Rollen erst nach den davon abhängigen Ressourcen löschen.
 4. Identity Pool prüfen und bei gewollter Aufgabe löschen. Beim User Pool die Domain und den Löschschutz prüfen. Die Löschung des User Pools entfernt die Konten. Die Tabelle enthält die gemeinsamen Messungen. Deren Löschschutz erst bei ausdrücklich gewollter endgültiger Löschung ausschalten.
 5. Keine gemeinsam genutzten AWS- oder Google-Projekte löschen. Abschließend in Billing die verbleibenden Kosten prüfen. Eine kontoweite Budgetwarnung kann unabhängig von ReSpool weiter sinnvoll sein.
@@ -749,7 +730,7 @@ Für eine vorübergehende Pause genügen die Schritte oben. Bei einer endgültig
 | Build meldet `No matching client found for package name` | Abschnitt 8.1 wiederholen, Android-App mit `de.respool` auswählen, neue `app/google-services.json` ablegen und den Build wiederholen |
 | Push bleibt inaktiv | Benachrichtigungsrecht und Kanal „Filament wieder verfügbar“, Play-Dienste, Firebase-Projekt und bei „Nur WLAN“ die WLAN-Verbindung prüfen. App erneut öffnen |
 | Push aktiv, aber keine Meldung | Tatsächlichen Wechsel nach Abo und Gerätebindung prüfen, dann `OUT` und Versandlogs. Erfolgreich abgearbeitete Aufträge verschwinden. Ohne passenden Wechsel gibt es keinen Versand |
-| Google-Zugriff scheitert | Weg A auf Datei in der ZIP-Wurzel, Projekt**nummer** im Principal, Rollenfilter und Dienstkonto prüfen. Weg B auf Parametername, Region und Leserecht prüfen. Bei beiden die Projekt**ID** in `FIREBASE_PROJECT` kontrollieren |
+| Google-Zugriff scheitert | WIF-Datei in der ZIP-Wurzel, Projekt**nummer** im Principal, Rollenfilter und Dienstkonto prüfen. Die Projekt**ID** in `FIREBASE_PROJECT` kontrollieren |
 | Keine Metriken nach erfolgreichem Lauf | Logformat Text, neue Logzeilen nach Anlage des Filters, korrekte Großschreibung und Region prüfen |
 
 Für technische Details sind [Einstiegspunkte](../../server/src/main/kotlin/de/respool/server/Handlers.kt), [Prüfer](../../server/src/main/kotlin/de/respool/server/Polling.kt), [Versand](../../server/src/main/kotlin/de/respool/server/Dispatch.kt) und [Android-Konfiguration](../../app/src/main/java/de/respool/CloudClient.kt) direkt mit der Umsetzung verknüpft.

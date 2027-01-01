@@ -1,20 +1,55 @@
 """Purely local checks. SDK stubs validate the request shapes without AWS access."""
+import io
 import json
 import re
 import unittest
+import zipfile
 from unittest.mock import Mock
 
 import boto3
 from botocore.stub import Stubber, ANY
 
-from deploy import FAMILIES, ROOT, install, schedules, seed, verify_firebase
-from stack import REGION, function, template
+from deploy import FAMILIES, ROOT, install, package, schedules, seed, verify_firebase
+from stack import FUNCTIONS, REGION, function, template
 
 
 class InfraTest(unittest.TestCase):
     def setUp(self):
         self.session = boto3.Session(aws_access_key_id="local", aws_secret_access_key="test", region_name=REGION)
         self.role = "arn:aws:iam::111122223333:role/test"
+
+    def test_lambda_packages(self):
+        jar = io.BytesIO()
+        with zipfile.ZipFile(jar, "w") as server:
+            for name in FUNCTIONS:
+                server.writestr(f"de/respool/server/{name}Handler.class", b"test")
+
+        def archive(config=None):
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as files:
+                files.writestr("lib/server.jar", jar.getvalue())
+                if config is not None:
+                    files.writestr("google-wif.json", config)
+            return Mock(read_bytes=Mock(return_value=buf.getvalue()))
+
+        wif = Mock()
+        wif.read_bytes.return_value = json.dumps({
+            "type": "external_account",
+            "subject_token_type": "urn:ietf:params:aws:token-type:aws4_request",
+            "credential_source": {"environment_id": "aws1"},
+            "service_account_impersonation_url": "https://iamcredentials.googleapis.com/test",
+        }).encode()
+        base = archive()
+        dispatch = archive(wif.read_bytes())
+        self.assertEqual(package(base), base.read_bytes())
+        self.assertEqual(package(dispatch, wif), dispatch.read_bytes())
+        with self.assertRaisesRegex(ValueError, "Unexpected WIF"):
+            package(dispatch)
+        wif.read_bytes.return_value = b'{"type":"service_account"}'
+        with self.assertRaisesRegex(ValueError, "differs"):
+            package(dispatch, wif)
+        with self.assertRaisesRegex(ValueError, "external account"):
+            package(archive(wif.read_bytes()), wif)
 
     def test_seed(self):
         models = ROOT / "shared/src/main/kotlin/de/respool/data/ShopModels.kt"

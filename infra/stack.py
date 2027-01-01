@@ -4,7 +4,6 @@ import json
 REGION = "eu-central-1"
 PREFIX = "respool"
 FUNCTIONS = {"Poll": 90, "Dispatch": 45, "Api": 30}
-PARAMETER = f"/{PREFIX}/fcm"
 TABLE = PREFIX
 
 
@@ -115,9 +114,6 @@ def template():
             policies.append(allow(actions, arn("Data"), {
                 "ForAllValues:StringLike": {"dynamodb:LeadingKeys": partitions},
                 "Null": {"dynamodb:LeadingKeys": "false"}}))
-        if name == "Dispatch":
-            policies.append(allow("ssm:GetParameter", sub(
-                "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter" + PARAMETER)))
         add(name + "Role", "IAM::Role", **role({"Service": "lambda.amazonaws.com"}, policies))
         output(name + "Role", arn(name + "Role"))
 

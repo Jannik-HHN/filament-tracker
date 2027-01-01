@@ -30,7 +30,6 @@ rectangle "CloudWatch\nLogs, Metriken, Alarme" as cw
 rectangle "SNS\nAlerts" as sns
 rectangle "AWS Budgets" as budget
 rectangle "Betrieb\nE-Mail" as mail #FFF0D6
-rectangle "SSM Parameter Store\n/respool/fcm" as ssm
 rectangle "Google STS + WIF\nAWS-Provider" as wif #D6F5E9
 rectangle "Google-Dienstkonto\nrespool-fcm" as sa #D6F5E9
 rectangle "Firebase Cloud Messaging\nHTTP v1" as fcm #D6F5E9
@@ -59,15 +58,13 @@ db --> cw : Schreibdrosselung
 cw --> sns
 sns --> mail
 budget --> mail : Kosten
-dr --> wif : A · AWS-Identität
-dr --> ssm : B · GetParameter
+dr --> wif : AWS-Identität
 wif --> sa : Workload Identity User
-ssm --> sa : Schlüssel via Dispatch
 sa --> fcm : FCM API Admin
 fcm --> recv : Push an FID
 legend bottom
   |<#EAF3FF> AWS |<#EDE3FF> IAM-Rolle |<#D6F5E9> Google |<#FFF0D6> Extern |
   Gepunktet = Rollenzuordnung. Durchgezogen = Aufruf, Zugriff oder Datenfluss.
-  A und B sind Alternativen. Beide Android-Knoten stehen für dieselbe App.
+  Beide Android-Knoten stehen für dieselbe App.
 endlegend
 @enduml

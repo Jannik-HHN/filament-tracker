@@ -19,7 +19,7 @@ Diese Übersicht beschreibt den Stand im Repository. Sie umfasst die [manuelle E
 |---|---|
 | [app](../../app/src/main/java/de/respool/) | `MainActivity` und `ReSpoolViewModel` verbinden die Compose-Oberfläche mit Auswahl, Gruppen, Diagrammen und Einstellungen. `ReSpoolApplication` stellt Speicher, Netzwerkregeln und Tracking bereit. |
 | [shared](../../shared/src/main/kotlin/de/respool/data/) | `ShopClient` lädt öffentliche Produktseiten. `ShopParser` liest die eingebetteten React-Flight-Daten. `ShopModels.kt` und `Protocol.kt` definieren Modelle und den Datenaustausch zwischen App und Server. |
-| [server](../../server/src/main/kotlin/de/respool/server/) | Drei Java-21-Lambdas nutzen dasselbe ZIP mit verschiedenen Einstiegspunkten aus `Handlers.kt`. `Api.kt` bedient die App, `Polling.kt` misst und `Dispatch.kt` versendet. `Database.kt` kapselt DynamoDB. |
+| [server](../../server/src/main/kotlin/de/respool/server/) | Drei Java-21-Lambdas nutzen dasselbe Server-JAR mit verschiedenen Einstiegspunkten aus `Handlers.kt`. `Api.kt` bedient die App, `Polling.kt` misst und `Dispatch.kt` versendet. `Database.kt` kapselt DynamoDB. |
 | [infra](../../infra/) | Python erzeugt das CloudFormation-Template, installiert Funktionen, konfiguriert Zeitpläne und übernimmt die Familienliste aus `families.json`. |
 
 ### Lokaler Betrieb
@@ -50,7 +50,7 @@ Die AWS-Anwendung läuft in Frankfurt (`eu-central-1`). Violett markiert die fü
 | `Scheduler` | `respool-scheduler` | `scheduler.amazonaws.com` über `sts:AssumeRole` | `lambda:InvokeFunction` für Poll und Dispatch |
 | `ApiRole` | `respool-api` | `lambda.amazonaws.com` über `sts:AssumeRole` | Katalog, Messungen, Auswahl, Geräte, Familienanfragen und eigene Logs |
 | `PollRole` | `respool-poll` | Wie ApiRole | Shop-Prüfung, Gruppenbewertung, Messdaten, Versandaufträge und eigene Logs |
-| `DispatchRole` | `respool-dispatch` | Wie ApiRole | Versandaufträge, Empfängerprüfung, Gerätebereinigung, eigene Logs und je nach Einrichtung SSM |
+| `DispatchRole` | `respool-dispatch` | Wie ApiRole | Versandaufträge, Empfängerprüfung, Gerätebereinigung, eigene Logs und WIF für den Google-Zugriff |
 
 Der Identity Pool ordnet angemeldeten Identitäten über `IdentityPoolRoleAttachment` die Rolle `Phone` zu. Die [Trust Policy](../server/templates/iam/phone-trust.json) prüft den Pool über `aud` und verlangt `authenticated` in `amr`. Die [Aufrufrechte](../server/templates/iam/phone.json) kombinieren `lambda:InvokeFunctionUrl` bei `AWS_IAM` mit `lambda:InvokeFunction` unter der Bedingung `InvokedViaFunctionUrl=true`. Der Scheduler prüft das Quellkonto. Die [manuelle Trust Policy](../server/templates/iam/scheduler-trust.json) beschränkt zusätzlich die Quell-ARN auf die Zeitplangruppe `default`.
 
@@ -100,11 +100,9 @@ Der Prüfer erweitert den letzten Block nur am selben UTC-Tag, bei gleicher List
 
 ### Google Cloud und Firebase
 
-[Dispatch](../../server/src/main/kotlin/de/respool/server/Dispatch.kt) authentifiziert sich auf einem von zwei Wegen. Beide führen zum Google-Dienstkonto `respool-fcm` mit der Projektrolle `roles/firebasecloudmessaging.admin`. Der Versand nutzt den OAuth-Scope `firebase.messaging` und die FCM HTTP v1 API des Projekts aus `FIREBASE_PROJECT`.
+[Dispatch](../../server/src/main/kotlin/de/respool/server/Dispatch.kt) authentifiziert sich über WIF beim Google-Dienstkonto `respool-fcm` mit der Projektrolle `roles/firebasecloudmessaging.admin`. Der Versand nutzt den OAuth-Scope `firebase.messaging` und die FCM HTTP v1 API des Projekts aus `FIREBASE_PROJECT`.
 
-**A · Workload Identity Federation (WIF).** Die Google-Bibliothek lädt über `GOOGLE_APPLICATION_CREDENTIALS` die externe Kontokonfiguration `google-wif.json`. Der AWS-Provider im Google Workload Identity Pool prüft AWS-Konto und angenommene Dispatch-Rolle. Google STS tauscht den Identitätsnachweis gegen kurzlebige Anmeldedaten. Auf dem Dienstkonto erhält nur die über `attribute.aws_role` gefilterte Identitätsgruppe `roles/iam.workloadIdentityUser`. Damit kann sie im Namen des Dienstkontos senden. Bei CloudFormation muss der Filter den **tatsächlich erzeugten Rollennamen** aus der ausgegebenen Dispatch-ARN verwenden. Die manuelle Anleitung verwendet `respool-dispatch`.
-
-**B · Parameter Store.** Ohne WIF liest Dispatch über `FCM_PARAMETER` den verschlüsselten Dienstkontoschlüssel aus `/respool/fcm` mit `ssm:GetParameter` und Entschlüsselung. Bei manueller Einrichtung ergänzt [dispatch-ssm-extra.json](../server/templates/iam/dispatch-ssm-extra.json) dieses Leserecht. Das CloudFormation-Template gewährt es der Dispatch-Rolle auch bei WIF. Der Schlüssel wird separat hinterlegt.
+**Workload Identity Federation (WIF).** Die Google-Bibliothek lädt über `GOOGLE_APPLICATION_CREDENTIALS` die externe Kontokonfiguration `google-wif.json`. Der AWS-Provider im Google Workload Identity Pool prüft AWS-Konto und angenommene Dispatch-Rolle. Google STS tauscht den Identitätsnachweis gegen kurzlebige Anmeldedaten. Auf dem Dienstkonto erhält nur die über `attribute.aws_role` gefilterte Identitätsgruppe `roles/iam.workloadIdentityUser`. Damit kann sie im Namen des Dienstkontos senden. Bei CloudFormation muss der Filter den **tatsächlich erzeugten Rollennamen** aus der ausgegebenen Dispatch-ARN verwenden. Die manuelle Anleitung verwendet `respool-dispatch`.
 
 ## Prüfung und Versand
 
@@ -119,7 +117,7 @@ Die drei Lambda-Funktionen arbeiten unabhängig voneinander. Die API liest den g
 
 ## Einrichtung und Betrieb
 
-[stack.py](../../infra/stack.py) definiert Tabelle, Cognito, Rollen, Loggruppen, Metrikfilter, Alarme, SNS und Budget. [deploy.py](../../infra/deploy.py) legt die Familien an, lädt das ZIP direkt zu Lambda hoch, konfiguriert die Function URL und schreibt `cloud.json`. Die Zeitpläne sind nach dem Deployment deaktiviert. `start` aktiviert beide und richtet den Heartbeat-Alarm ein. `stop` deaktiviert sie und entfernt diesen Alarm. Firebase-Projekt, Google-Rollen und gegebenenfalls WIF werden separat eingerichtet.
+[stack.py](../../infra/stack.py) definiert Tabelle, Cognito, Rollen, Loggruppen, Metrikfilter, Alarme, SNS und Budget. [deploy.py](../../infra/deploy.py) legt die Familien an, lädt `respool.zip` für API und Poll sowie `respool-dispatch.zip` für Dispatch hoch, konfiguriert die Function URL und schreibt `cloud.json`. Die Zeitpläne sind nach dem Deployment deaktiviert. `start` aktiviert beide und richtet den Heartbeat-Alarm ein. `stop` deaktiviert sie und entfernt diesen Alarm. Firebase-Projekt, Google-Rollen und WIF werden separat eingerichtet.
 
 Für die **manuelle Einrichtung** erhält der IAM-Benutzer `respool-operator` eigene Richtlinien mit MFA-Bedingung. Diese gelten unabhängig von den fünf Laufzeitrollen.
 
@@ -128,7 +126,6 @@ Für die **manuelle Einrichtung** erhält der IAM-Benutzer `respool-operator` ei
 | [ReSpoolOperations](../server/templates/iam/operations.json) | Dauerhaft Familien verwalten und Anfragen lesen |
 | [ReSpoolSetupIAM](../server/templates/iam/setup-iam.json) | Befristet Rollen einrichten und per `iam:PassRole` an den passenden Dienst übergeben. Die drei Funktionsrollen gehen an Lambda, Scheduler an EventBridge Scheduler und Phone an Cognito Identity. |
 | [ReSpoolSetupServices](../server/templates/iam/setup-services.json) | Befristet Ressourcen konfigurieren, Konten einladen und Einrichtung prüfen |
-| [ReSpoolSetupSSM](../server/templates/iam/setup-ssm.json) | Optional und befristet den Versandparameter für Weg B hinterlegen |
 
 **Überwachung im Skriptbetrieb.** Jede Lambda-Rolle darf in der eigenen Loggruppe unter `/aws/lambda/respool-*` Streams erstellen und Ereignisse schreiben. Logs bleiben 14 Tage. CloudWatch überwacht Lambda-Fehler, wiederholte oder übersprungene Prüfungen, Versandfehler, offene Aufträge und gedrosselte DynamoDB-Schreibvorgänge. Der Heartbeat reagiert auf zwei aufeinanderfolgende Zehn-Minuten-Perioden ohne erfolgreiche Familienmessung. Alarme gehen über SNS an die Betriebsadresse. AWS Budgets sendet seine Kostenwarnung direkt per E-Mail. Die Bestandsmeldungen für Nutzer laufen über Firebase.
 
