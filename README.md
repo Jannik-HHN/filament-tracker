@@ -27,7 +27,7 @@ Die Gruppen funktionieren lokal und im Serverbetrieb. Für bestehende Installati
 
 ## Server-Tracking
 
-[Schritt für Schritt in der AWS-Konsole einrichten](docs/server-manuell.md) · [Einrichtung per Skript](docs/server-betrieb.md) · [Architektur](docs/diagrams/architektur.svg) · [Ablauf einer Meldung](docs/diagrams/ablauf.svg) · [Planungsstand](docs/server-tracking-konzept-v2.md)
+[Schritt für Schritt in der AWS-Konsole einrichten](docs/server-manuell.md) · [Offline-Handbuch (HTML, Stand 30.12.2026)](docs/respool-handbuch.html) · [Einrichtung per Skript](docs/server-betrieb.md) · [Architektur](docs/diagrams/architektur.svg) · [Ablauf einer Meldung](docs/diagrams/ablauf.svg) · [Planungsstand](docs/server-tracking-konzept-v2.md)
 
 ![Systemarchitektur](docs/diagrams/architektur.svg)
 

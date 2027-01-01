@@ -699,6 +699,8 @@ app/
 
 ### 15.2 Pausieren und Aktualisieren
 
+Die [Update-Anleitung für Server und Android](gruppen-update.md) erklärt den Paketbau, die Auswahl des Versandpakets und die Kontrolle nach dem Update.
+
 Für Zeitpläne und neue Funktionspakete die befristeten Einrichtungsrechte aus 1.8 erneut aktivieren, falls diese bereits abgelaufen sind. Für Änderungen an Budget oder Benutzerzugängen vorher die Reichweite der gewählten Richtlinien prüfen.
 
 1. Bei geplanter Pause in CloudWatch unter **Alarms → All alarms** den Heartbeat markieren und **Actions → Disable actions** wählen. Das unterdrückt die Benachrichtigung. Der Alarm kann weiterhin den Zustand **ALARM** anzeigen.

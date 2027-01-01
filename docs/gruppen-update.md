@@ -1,14 +1,30 @@
-# ReSpool 0.4.0 · Gruppenalarme
+# ReSpool aktualisieren · Server und Android
 
-Für eine bestehende ReSpool-Installation in Frankfurt mit der App-ID `de.respool`. Das Paket enthält die Serverfunktionen und die Android-App. Die APK und das Versand-ZIP sind für diese Installation konfiguriert. Bewahre das Paket privat und außerhalb der Build-Ordner auf.
+Für bestehende Installationen in Frankfurt mit der App-ID `de.respool`. Aktualisiere zuerst die drei Lambda-Funktionen gemeinsam und anschließend die App. Die Hinweise zu Gruppenalarmen beziehen sich auf Version 0.4.0.
+
+## Update vorbereiten
+
+Halte die bisher eingesetzten Pakete während des Updates für eine mögliche Wiederherstellung bereit. Falls die Lambda-ZIPs lokal fehlen, lade vor dem Austausch den aktuellen Code jeder Funktion über die Lambda-Konsole herunter. Bewahre die Pakete privat außerhalb der Build-Ordner auf.
+
+Baue im Projektstamm mit JDK 21 das neue Serverpaket.
+
+```bash
+./gradlew :server:test :server:lambdaZip
+```
+
+Das Ergebnis liegt unter `server/build/distributions/respool.zip`. Prüfe vor dem Upload die Umgebungsvariablen von `respool-dispatch` anhand der Tabelle unten.
+
+- **Manuelle Einrichtung mit WIF** – Kopiere das neue ZIP als `respool-dispatch.zip`. Füge die geprüfte `infra/local/google-wif.json` im ZIP direkt neben `lib/` ein. Die [manuelle Anleitung](server-manuell.md) beschreibt in Abschnitt 8.2 auch den erneuten Download bei Google. Belasse das Basisarchiv unverändert.
+- **Manuelle Einrichtung mit FCM_PARAMETER** – Verwende das Basisarchiv für alle drei Funktionen.
+- **CloudFormation** – Folge dem [Skriptweg](server-betrieb.md) mit `stop`, `deploy` und nach erfolgreichem Test `start`. Behalte die bisherige Abrufpause bei. Bei WIF übergib beim Deployment `--wif infra/local/google-wif.json`. Das Skript verpackt die Datei selbst. Überspringe den manuellen Upload in Abschnitt 1.
 
 ## 1. Server über die AWS-Konsole aktualisieren
 
-1. Sichere die bisherigen Lambda-Pakete und die bisherige APK. Prüfe, dass du in **eu-central-1** bist. Falls eingerichtet, deaktiviere in CloudWatch vorübergehend die Aktionen des Alarms `respool-heartbeat`.
+1. Prüfe, dass du in **eu-central-1** bist. Falls eingerichtet, deaktiviere in CloudWatch vorübergehend die Aktionen des Alarms `respool-heartbeat`.
 2. Öffne **EventBridge → Scheduler → Schedules**. Deaktiviere zuerst `respool-poll`, dann `respool-dispatch`. Warte, bis laufende Aufrufe beendet sind.
 3. Öffne in **Lambda → Functions** jede Funktion und wähle **Code → Upload from → .zip or .jar file**. Lade für jede Funktion die Datei aus der Tabelle hoch. Warte jeweils auf die Erfolgsmeldung. Behalte Handler, Rollen, Umgebungsvariablen, Laufzeit und URL bei.
 
-| Funktion | Datei aus dem entpackten Update |
+| Funktion | Neu erstellte Datei |
 |---|---|
 | `respool-api` | `respool.zip` |
 | `respool-poll` | `respool.zip` |
@@ -17,13 +33,13 @@ Für eine bestehende ReSpool-Installation in Frankfurt mit der App-ID `de.respoo
 
 4. Teste in der Lambda-Konsole die API mit `{"headers":{}}`. Erwartet wird `statusCode` 401. Aktiviere im Scheduler zuerst den Versand, danach die Prüfung. Aktiviere die vorher abgeschalteten Alarmaktionen wieder. Kontrolliere beim nächsten Zehn-Minuten-Takt die Poll-Ausgabe in CloudWatch. Bei störungsfreiem Betrieb stehen dort `failed=0`, `skipped=0` und `reason="ok"`.
 
-DynamoDB, Cognito, Firebase und die IAM-Rollen der Projektvorlage bleiben bestehen. Die App und der Server nutzen die bisherigen Endpunkte. Für diese Änderung ist keine manuelle Datenmigration nötig. Das Paket `respool-dispatch.zip` enthält die vorhandene WIF-Konfiguration. Falls du die Google-Anbindung inzwischen gewechselt hast, verwende die zu deiner Live-Installation passende Konfiguration.
-
-Bei einer Installation per CloudFormation kannst du alternativ den bisherigen Skriptweg aus `docs/server-betrieb.md` im Quellcode mit `stop`, `deploy` und `start` verwenden. Behalte bei WIF die Option `--wif` und die bestehende Abrufpause bei.
+Beim Update auf Gruppenalarme in 0.4.0 bleiben DynamoDB, Cognito, Firebase, IAM-Rollen und Endpunkte bestehen. Für dieses Update ist keine manuelle Datenmigration nötig.
 
 ## 2. Android aktualisieren
 
-1. Installiere `ReSpool-0.4.0-server-debug.apk` über die bestehende ReSpool-App. Mit ADB geht das per `adb install -r ReSpool-0.4.0-server-debug.apk`. Bei einem Signaturkonflikt die App installiert lassen und mit dem ursprünglichen Schlüssel neu bauen. Eine Deinstallation oder ein Downgrade auf die ältere Datenbankversion kann den lokalen Verlauf löschen.
+Für den Serverbetrieb prüfe vor dem Build `app/google-services.json` und `app/src/main/assets/cloud.json` wie in [Abschnitt 13 der manuellen Anleitung](server-manuell.md). Baue die Debug-APK mit `./gradlew :app:assembleDebug`.
+
+1. Installiere `app/build/outputs/apk/debug/app-debug.apk` über die bestehende ReSpool-App. Mit ADB geht das per `adb install -r app/build/outputs/apk/debug/app-debug.apk`. Bei einem Signaturkonflikt die App installiert lassen und mit dem ursprünglichen Schlüssel neu bauen. Eine Deinstallation oder ein Downgrade auf die ältere Datenbankversion kann den lokalen Verlauf löschen.
 2. Öffne die App und prüfe **Server-Tracking**, den letzten Abgleich und **Push aktiv**. Erlaube Benachrichtigungen. Öffne die App nach Gruppenänderungen auf weiteren Geräten einmal für den Abgleich.
 3. Speichere über **Filament** zunächst die Varianten aus PLA Matte und danach die aus PLA Palette. Öffne **Gruppen → Gruppe erstellen**. Gib einen Namen ein, wähle mindestens zwei Varianten, lass **Einzelalarme für diese Auswahl ausschalten** aktiviert und speichere. Unter **Einzeltracking** steht nun **Nur Gruppe**. Die Einzelalarme bleiben auch nach dem Löschen der Gruppe aus.
 

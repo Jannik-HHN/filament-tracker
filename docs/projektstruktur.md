@@ -2,7 +2,7 @@
 
 Drei Gradle-Module bilden die Anwendung. `app/` läuft auf Android, `server/` auf AWS Lambda. Beide verwenden `shared/`. Die Python-Skripte in `infra/` richten die Infrastruktur ein.
 
-**Vor dem Aufräumen** prüfe besonders `server/build/distributions/`. Dort liegen auch manuell zusammengestellte Dateien. Git ignoriert den ganzen Ordner. Ein Gradle-Clean kann daher Dateien löschen, die der nächste Build nicht wiederherstellt.
+**Vor dem Aufräumen** prüfe, ob du für ein laufendes Update noch Pakete zur Wiederherstellung brauchst. Gradle kann beim Bereinigen alle Dateien in den Build-Ordnern löschen.
 
 ## 1. Ordner auf einen Blick
 
@@ -60,7 +60,7 @@ Diese Ausgaben sind lokal und über die angegebenen Werkzeuge wiederherstellbar.
 | `infra/.venv/`, `__pycache__/` | Python-Umgebung aus `python3 -m venv infra/.venv` und Installation von `infra/requirements.txt`. Python erstellt den Bytecode-Cache beim Import. |
 | `dynamodb-local-metadata.json` | Laufzeitmetadaten von DynamoDB Local. Sie entstehen bei lokaler Nutzung und gehören nicht zum produktiven Datenbestand. |
 
-**Sonderfall Auslieferung** – Im aktuellen Arbeitsverzeichnis liegen außerdem `app/build/distributions/ReSpool-debug.apk` sowie unter `server/build/distributions/` unter anderem `respool-dispatch.zip`, `google-wif.json`, `respool-source.zip`, `respool-handbuch.html`, `respool-jdk21.patch` und `gruppen-0.4.0/`. Die obigen Gradle-Aufgaben erzeugen diese konkreten Dateien nicht automatisch. Benötigte Originale und Release-Stände vor dem Bereinigen außerhalb der Build-Ordner sichern.
+**Versand mit WIF** – Die lokale Konfiguration liegt unter `infra/local/google-wif.json`. Git ignoriert `infra/local/`. Sichere die Konfiguration separat. Für jedes Update erstellst du das Versandpaket aus dem neuen Basisarchiv und der passenden Konfiguration.
 
 ## 4. Was bleibt lokal und warum?
 
@@ -75,7 +75,7 @@ Die folgenden Regeln ergänzen die automatisch erzeugten Dateien aus Abschnitt 3
 | `infra/*service-account*.json` | Kann private Google-Dienstkontoschlüssel enthalten. Solche Schlüssel geschützt außerhalb des Repositorys verwahren. |
 | `*.tfstate*` | Vorsorglicher Ausschluss für Terraform-Zustand und Sicherungen, die sensible Werte enthalten können. Dieses Projekt verwendet CloudFormation. |
 
-**Grenzen der Regeln** – Eine frei abgelegte `google-wif.json`, ein beliebig benannter privater Schlüssel oder `.aws/credentials` werden von diesen Mustern nicht generell erfasst. Eine WIF-Konfiguration enthält normalerweise keinen privaten Schlüssel, verweist aber auf die konkrete Cloud-Umgebung. Die aktuell leeren Ordner `.agents/`, `.aws/`, `.codex/` und `design/` sind hier keine Gradle-Module. Git erfasst leere Ordner nicht. `.git/` enthält die lokale Repository-Verwaltung einschließlich Historie.
+**Grenzen der Regeln** – Git ignoriert Dateien namens `google-wif.json`. Beliebig benannte private Schlüssel oder `.aws/credentials` werden von diesen Mustern nicht generell erfasst. Eine WIF-Konfiguration enthält normalerweise keinen privaten Schlüssel, verweist aber auf die konkrete Cloud-Umgebung. Die aktuell leeren Ordner `.agents/`, `.aws/`, `.codex/` und `design/` sind hier keine Gradle-Module. Git erfasst leere Ordner nicht. `.git/` enthält die lokale Repository-Verwaltung einschließlich Historie.
 
 ## 5. Was gehört ins Repository?
 

@@ -1,6 +1,8 @@
 .gradle/
 .kotlin/
 **/build/
+/infra/local/
+google-wif.json
 local.properties
 .idea/
 *.iml

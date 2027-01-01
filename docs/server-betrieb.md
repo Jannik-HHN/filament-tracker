@@ -65,7 +65,7 @@ Der erste Aufruf erstellt die Infrastruktur, lädt das lokale ZIP hoch und schre
 **Bevorzugt mit kurzlebigen Zugangsdaten arbeiten.** Nach dem ersten Deployment mit ausgeschalteten Zeitplänen in Google Cloud eine [Workload Identity Federation für AWS](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-other-clouds) einrichten. Den AWS-Anbieter auf das richtige Konto und per Attributbedingung auf die ausgegebene Versandrolle eingrenzen. Nur dieser Rolle die Übernahme des FCM-Dienstkontos über `roles/iam.workloadIdentityUser` erlauben. Die IAM Service Account Credentials API und Security Token Service API aktivieren. Eine von Google generierte AWS-Konfiguration mit Service-Account-Impersonation verwenden. Nur vertrauenswürdige Konfigurationsdateien akzeptieren. Der Schlüssel des Google-Dienstkontos wird dabei nicht exportiert.
 
 ```bash
-WIF="$HOME/respool/aws-wif.json"
+WIF="infra/local/google-wif.json"
 python infra/deploy.py deploy --account "$ACCOUNT" --email "$ADMIN" --firebase-project "$PROJECT" --wif "$WIF"
 ```
 
@@ -90,6 +90,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 6. Erst wenn die Gerätebindung „Push aktiv“ meldet, mit dem Versandtest fortfahren. Ohne funktionierende Registrierung bleiben Status und Diagramme nutzbar. Die App meldet nur tatsächliche Wechsel von ausverkauft zu verfügbar. Pause und Fortsetzen, Mengenänderungen und der allererste Messwert lösen keine Meldung aus.
 
 ## 5. Regelbetrieb, Kontrolle und Stopp
+
+Die [Update-Anleitung für Server und Android](gruppen-update.md) erklärt den Paketbau, die Auswahl des Versandpakets und die Kontrolle nach dem Update.
 
 ```bash
 python infra/deploy.py start --account "$ACCOUNT"
